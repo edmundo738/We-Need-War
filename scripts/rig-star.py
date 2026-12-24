@@ -188,9 +188,9 @@ LINING = np.array([34, 20, 62], np.float32)
 
 # ---------- Olhos ----------
 # Medidos no mestre: a íris esquerda em (458, 278), o direito é o espelho.
-UPPER = [(424, 280), (432, 266), (444, 258), (458, 255), (472, 258), (484, 264), (494, 272), (500, 280)]
-LOWER = [(424, 280), (432, 291), (444, 297), (458, 299), (472, 297), (484, 292), (494, 285), (500, 280)]
-IRIS, IRIS_R = (458, 277), 21.5
+UPPER = [(430, 271), (436, 266), (446, 262), (458, 260), (470, 261), (482, 264), (490, 268), (494, 271)]
+LOWER = [(430, 271), (436, 275), (446, 279), (458, 281), (470, 281), (482, 278), (490, 274), (494, 271)]
+IRIS, IRIS_R = (456.4, 269.5), 12.2
 BROW = [(430, 258), (448, 248), (468, 244), (490, 247), (508, 254), (518, 262)]
 CREASE = [(418, 268), (432, 258), (450, 252), (470, 254), (488, 261), (502, 270)]
 BLUE, DEEP, GLOW = (np.array(c, np.float32) for c in ([196, 122, 40], [120, 66, 18], [230, 176, 86]))
@@ -201,7 +201,7 @@ JAW = [(378, 392), (388, 412), (402, 428), (420, 440), (444, 448), (472, 452), (
        (580, 448), (604, 440), (622, 428), (636, 412), (646, 392)]
 jaw = drawn['jaw'] = trace(JAW, reach=4, out=-1.8)
 skull = [(646, 392), (668, 372), (668, 150), (356, 150), (356, 372), (378, 392)]
-MOUTH = [(466, 374), (484, 370), (500, 368), (512, 367), (528, 368), (542, 370), (558, 374)]
+MOUTH = [(478, 357), (492, 354), (512, 353), (532, 354), (556, 357)]
 line, _ = spline(MOUTH, 200)
 
 # A cara é a do mestre, com o sombreado, as sardas, as pestanas e o nariz dele. Não se reconstrói o olho: as
@@ -210,7 +210,7 @@ line, _ = spline(MOUTH, 200)
 # o motor move-as e a pintada ficava para trás a fazer uma segunda.
 iris_hole = np.zeros((S, S), np.uint8)
 for right in (False, True):
-    cv2.circle(iris_hole, (int(2 * AXIS - IRIS[0]) if right else IRIS[0], IRIS[1]), 26, 1, -1)
+    cv2.circle(iris_hole, (int(2 * AXIS - IRIS[0]) if right else int(IRIS[0]), int(IRIS[1]) - 1), 15, 1, -1)
 
 def clone(face, mask, dy=0, dx=0):
     """Enche uma zona com pele copiada de outro sítio da mesma pintura, em vez de inventar cor.
@@ -229,9 +229,17 @@ face = kMaster.copy()
 brows = np.zeros((S, S), np.float32)
 for right in (False, True):
     brows = np.maximum(brows, poly(side_of(BROW_L, right), 7.0))
-face = clone(face, brows, dy=-13)
-# A boca pintada sai: os lábios do motor põem-se no lugar dela.
-face = clone(face, poly([(456, 356), (568, 356), (572, 384), (512, 400), (452, 384)], 6.0), dy=26)
+# A sobrancelha é a da pintura: sai da cara e volta como peça móvel, amostrada ao longo da própria linha. Assim
+# a expressão (surpresa, troça, concentração) mexe a sobrancelha desenhada, em vez de uma segunda por cima.
+browMask = brows.copy()
+# A sobrancelha sai com pele lisa da própria cara (a média da testa e da maçã), e não copiada de mais acima:
+# ali está a sombra da pala do boné, e trazia-se uma faixa fria para cima dos olhos.
+tone = np.median(master[290:312, 448:492].reshape(-1, 3), axis=0)
+m = cv2.GaussianBlur(brows, (0, 0), 3.0)[..., None]
+face[..., :3] = face[..., :3] * (1 - m) + tone * m
+# A boca pintada sai toda (a pintada vai de x421 a x600): os lábios do motor, mais largos, põem-se no lugar dela.
+face = clone(face, poly([(474, 358), (484, 347), (512, 342), (540, 347), (560, 358), (557, 372), (534, 385),
+                         (512, 389), (490, 385), (477, 372)], 3.0), dy=34)
 face = clone(face, np.clip(iris_hole.astype(np.float32), 0, 1), dy=-9)
 layers['face'] = cut(face, poly(np.vstack([jaw, skull]), 0.7))
 
@@ -241,7 +249,8 @@ torso = kBody.copy()
 throat = [(462, 430), (562, 430), (572, 450), (512, 476), (452, 450)]
 chinned = cv2.GaussianBlur(cv2.dilate(poly(np.vstack([jaw, [(646, 372), (378, 372)]]), 0), np.ones((9, 9))), (0, 0), 0.8)
 neck = poly(throat, 0.8) * np.maximum(1 - step(432, 440, Y), chinned)
-shade = np.median(body[470:476, 486:496].reshape(-1, 3), axis=0)
+# A cor do pescoço é a pele do próprio pescoço pintado (y470 é a gargantilha, preta: daí saía um pescoço de sombra).
+shade = np.median(master[432:452, 478:546].reshape(-1, 3), axis=0) * 0.93
 # Só a cabeça sai do corpo: os ombros dela são mais altos do que o queixo, e uma linha direita cortava-os.
 torso[..., 3] *= 1 - poly(np.vstack([jaw, [(668, 150), (356, 150)]]), 0.4)
 torso = np.dstack([torso[..., :3] * (1 - neck[..., None]) + shade * neck[..., None],
@@ -315,12 +324,14 @@ for name, right in (('L', False), ('R', True)):
     s[..., :3] = INK
     s[..., 3] = 255 * step(-1.1, -0.2, v) * (1 - step(thick - 0.5, thick + 0.7, v))
     loose[f'under{name}'] = s
-    u = np.linspace(0, 1, 140)[None]
-    v = np.arange(28)[:, None] / 2 - 7
-    half = np.interp(u, [0, 0.12, 0.3, 0.7, 0.94, 1], [1.2, 2.2, 3.4, 4.2, 3.8, 0.8])
-    ink = 1 - step(half - 0.5, half + 0.5, np.abs(v))
-    core = 1 - step(half - 2.1, half - 1.2, np.abs(v))
-    loose[f'brow{name}'] = np.dstack([INK + (np.array([40, 60, 96]) - INK) * core[..., None], 255 * ink])
+    # A tira da sobrancelha é a pele pintada com a sobrancelha dentro; a opacidade vem da máscara dela, para não
+    # levar uma faixa de testa agarrada à linha.
+    s = alongside(kMaster, side_of(BROW, right), EYE_N, 8.0, 8.0, (30, 64))
+    fine, _ = spline(side_of(BROW, right), int(spline(side_of(BROW, right), EYE_N)[1] * 2))
+    v = np.arange(s.shape[0])[:, None] / 2 - 8.0
+    cover = sample(np.dstack([browMask] * 3), np.repeat(fine[None, :, 0], s.shape[0], 0), fine[None, :, 1] + v)[..., 0]
+    s[..., 3] = 255 * np.clip(cover * 1.9, 0, 1)   # a máscara é desfocada: sem isto a sobrancelha saía a 60%
+    loose[f'brow{name}'] = s
 
 # ---------- Íris e brilho ----------
 
@@ -343,14 +354,21 @@ def spark(x, y):
 
 # O branco do olho é a própria pintura: o motor estica esta janela sobre a abertura das pálpebras, e por isso o
 # olho fica com as pestanas e o formato que a Star tem pintados. A íris do motor fica por cima dela.
-EYE_WIN = (424, 251, 500, 301)
+EYE_WIN = (430, 256, 494, 284)
 x0, y0, x1, y1 = EYE_WIN
 swatch = kMaster[y0:y1, x0:x1].copy()
 swatch[..., 3] = 255
 loose['iris'], loose['white'], loose['spark'] = disc(112, iris), (swatch if not os.environ.get('BRANCO') else white((250,246,244), 14)), disc(112, spark)
 
 # ---------- Boca ----------
-loose['lipT'], loose['lipB'] = (lip(kMaster, line, 462, 562, up, down, (172, 194)) for up, down in ((9, 1.4), (0.6, 16)))
+loose['lipT'], loose['lipB'] = (lip(kMaster, line, 474, 560, up, down, (150, 186)) for up, down in ((11, 1.4), (0.6, 21)))
+# As pontas da tira caem no canto da boca, onde a pintura já é sombra: sem esbater, ficavam duas cunhas escuras
+# de cada lado da boca. A tira esbate-se nos últimos 10 px de cada ponta.
+for name in ('lipT', 'lipB'):
+    t = loose[name]
+    u = np.arange(t.shape[1]) / max(1, t.shape[1] - 1)
+    fade = np.clip(np.minimum(u, 1 - u) / 0.06, 0, 1) ** 1.5
+    t[..., 3] *= fade[None, :]
 loose['cave'], loose['clench'] = disc(128, inside(False)), disc(128, inside(True))
 
 # ---------- Boné ----------
@@ -358,12 +376,15 @@ loose['cave'], loose['clench'] = disc(128, inside(False)), disc(128, inside(True
 HEM = [(330, 336), (348, 300), (368, 250), (390, 220), (420, 208), (456, 202), (512, 200), (568, 202), (604, 208),
        (634, 220), (654, 250), (676, 300), (694, 336)]
 above = poly([*HEM, (760, 0), (264, 0)], 0.7)
+# O boné inclui a testa que tem por baixo; essa parte não pode voltar a pintar a sobrancelha que se apagou da cara,
+# senão ficavam duas — a da cara a mexer-se e a do boné fixa.
 capMask = np.clip(cv2.morphologyEx(above * solidart, cv2.MORPH_CLOSE, np.ones((9, 9))), 0, 1)
 cap = cut(kMaster, capMask)
 solidcap = cv2.morphologyEx((cap[..., 3] > 40).astype(np.float32), cv2.MORPH_CLOSE, np.ones((15, 15)))
 cap[..., 3] = np.maximum(cap[..., 3], 255 * np.clip(solidcap * capMask, 0, 1))
 backing = np.array([90, 46, 16], np.float32)
 under = cv2.GaussianBlur(cv2.dilate(capMask, np.ones((3, 3)), iterations=6), (0, 0), 6)
+cap[..., :3] = cap[..., :3] * (1 - m) + tone * m
 cap[..., :3] = cap[..., :3] + backing * (1 - cap[..., 3:] / 255) * under[..., None]
 layers['cap'] = cap
 
@@ -442,7 +463,8 @@ pack('star', layers, loose, {
         part('curtain', 'curtain', 'curtain', 12, 16), part('body', 'body', 'body', 14, 20),
         part('choker', 'choker', 'body', 6, 2),
         part('pendant', 'pendant', 'pendant', 1, 3, hook=[512, 492], swing=0.9),
-        part('face', 'face', 'face', 16, 22), *(features() if not os.environ.get('SEM_OLHOS') else []),
+        part('face', 'face', 'face', 16, 22),
+        *[p for p in (features() if not os.environ.get('SEM_OLHOS') else []) if not set(os.environ.get('SEM', '').split(',')) & {p['name']}],
         part('lockL', 'lockL', 'lock', 3, 14, rim=0.5), part('lockR', 'lockR', 'lock', 3, 14, rim=0.5),
         part('cap', 'cap', 'cap', 14, 10),
         part('jackL', 'jackL', 'sleeve', 10, 12, pose=0),
@@ -463,7 +485,7 @@ pack('star', layers, loose, {
         'lash': {'line': points(spline(UPPER, EYE_N)[0]), 'up': 9.0, 'down': 1.2},
         'under': {'line': points(spline(LOWER, EYE_N)[0]), 'up': 1.2, 'down': 3.6},
         'brow': {'line': points(spline(BROW, EYE_N)[0]), 'up': 7, 'down': 7},
-        'lipT': {'up': 9, 'down': 1.4}, 'lipB': {'up': 0.6, 'down': 16},
+        'lipT': {'up': 12, 'down': 1.4}, 'lipB': {'up': 0.6, 'down': 21},
     },
     'strands': {},
     'arms': [
