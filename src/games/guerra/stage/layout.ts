@@ -88,7 +88,7 @@ export function layoutFor(aspect: number): Layout {
     },
     lounge: {
       zuleika: { x: -2.12, z: -2.95, yaw: 0.16, scale: 1.1 },
-      nami: { x: 0.62, z: -3.75, yaw: -0.04, scale: 0.93 },
+      nami: { x: 0.62, z: -3.75, yaw: -0.04, scale: 1.02 },
       star: { x: 3.12, z: -2.95, yaw: -0.2, scale: 1.02 },
     },
     guests: [

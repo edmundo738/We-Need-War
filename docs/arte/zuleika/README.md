@@ -66,7 +66,7 @@ Para refazer:
 ```bash
 pip install opencv-python-headless numpy pillow
 python scripts/rig-zuleika.py --qa /tmp/qa
-python scripts/qa-zuleika.py /tmp/qa
+python scripts/qa-figura.py zuleika /tmp/qa
 npx vitest run tests/figure.test.ts
 ```
 

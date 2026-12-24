@@ -4,119 +4,21 @@ atlas e escreve as medidas que o motor lê.
     pip install opencv-python-headless numpy
     python scripts/rig-zuleika.py [--qa pasta]
 
-Lê docs/arte/fonte/zuleika/*.webp, todas na mesma tela de 1024 px e alinhadas ao mestre. Escreve
-src/games/guerra/art/zuleika/atlas.webp e rig.json. Com --qa grava também as folhas de verificação.
-"Esquerda" (L) é sempre a esquerda de quem vê.
+Lê docs/arte/fonte/zuleika/*.webp e escreve src/games/guerra/art/zuleika/atlas.webp e rig.json. O que é comum às
+personagens está em `figura.py`. Com --qa grava também as folhas de verificação.
 """
-import json, os, sys
-import cv2
-import numpy as np
+import figura
+from figura import *
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = f'{ROOT}/docs/arte/fonte/zuleika'
-OUT = f'{ROOT}/src/games/guerra/art/zuleika'
-S = 1024
 AXIS = 512.6
-Y, X = np.mgrid[0:S, 0:S].astype(np.float32)
 
-
-# ---------- Utilidades ----------
 
 def load(name):
-    img = cv2.imread(f'{SRC}/{name}.webp', cv2.IMREAD_COLOR)
-    assert img is not None and img.shape[:2] == (S, S), name
-    return img.astype(np.float32)
-
-
-def step(a, b, v):
-    t = np.clip((v - a) / (b - a), 0, 1)
-    return t * t * (3 - 2 * t)
-
-
-def key(img):
-    """Recorta o verde e tira o reflexo verde das bordas. Devolve BGRA de 0 a 255."""
-    b, g, r = img[..., 0], img[..., 1], img[..., 2]
-    top = np.maximum(r, b)
-    a = 1 - np.clip((g - top - 24) / 120, 0, 1)
-    # A linha de contorno é preta: na borda, a cor certa é a linha, não o verde.
-    edge = np.clip((g - top) / 60, 0, 1)
-    clean = np.dstack([b, np.minimum(g, top), r]) * (1 - edge)[..., None]
-    a = np.clip((a - 0.12) / 0.8, 0, 1)
-    return np.dstack([clean, a * 255])
-
-
-def poly(points, feather=0.8):
-    m = np.zeros((S * 2, S * 2), np.uint8)
-    cv2.fillPoly(m, [np.round(np.array(points, np.float32) * 2).astype(np.int32)], 255)
-    m = cv2.resize(m, (S, S), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
-    return cv2.GaussianBlur(m, (0, 0), feather) if feather else m
+    return figura.load('zuleika', name)
 
 
 def flip(points):
-    return [(2 * AXIS - x, y) for x, y in points]
-
-
-def cut(rgba, mask):
-    out = rgba.copy()
-    out[..., 3] *= mask
-    return out
-
-
-def lum(img):
-    return img[..., :3] @ np.array([0.11, 0.59, 0.30], np.float32)
-
-
-def spline(points, n):
-    """Catmull-Rom, com n pontos igualmente espaçados no comprimento."""
-    p = np.array(points, np.float32)
-    q = np.vstack([2 * p[0] - p[1], p, 2 * p[-1] - p[-2]])
-    fine = []
-    for i in range(1, len(q) - 2):
-        for t in np.linspace(0, 1, 24, endpoint=False):
-            a, b, c, d = q[i - 1], q[i], q[i + 1], q[i + 2]
-            fine.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
-    fine = np.array(fine + [p[-1]])
-    length = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(fine, axis=0), axis=1))])
-    at = np.linspace(0, length[-1], n)
-    return np.stack([np.interp(at, length, fine[:, k]) for k in (0, 1)], 1), float(length[-1])
-
-
-def sample(img, mx, my):
-    return cv2.remap(img, mx.astype(np.float32), my.astype(np.float32), cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT).clip(0, 255)
-
-
-def bleed(rgba, steps=6):
-    """Alastra a cor para fora do recorte, para o filtro da textura não apanhar preto."""
-    color, a = rgba[..., :3].copy(), rgba[..., 3:] / 255
-    known = (a > 0.02).astype(np.float32)
-    color *= known
-    for _ in range(steps):
-        w = cv2.blur(known[..., 0], (3, 3))[..., None]
-        c = cv2.blur(color, (3, 3))
-        fill = (known == 0) & (w > 0)
-        color = np.where(fill, c / np.maximum(w, 1e-4), color)
-        known = np.where(fill, 1, known).astype(np.float32)
-    return np.dstack([color, rgba[..., 3]])
-
-
-def fill(img, hole, dark=0.0):
-    """Tapa um buraco a partir da cor à volta (membrana), sem usar as linhas escuras da fronteira."""
-    known = (hole < 0.02) & (lum(img) > dark)
-    out = img[..., :3].copy()
-    weight = known.astype(np.float32)
-    level = [(out * weight[..., None], weight)]
-    while min(level[-1][1].shape) > 2:
-        c, w = level[-1]
-        level.append((cv2.pyrDown(c), cv2.pyrDown(w)))
-    c, w = level[-1]
-    guess = c / np.maximum(w, 1e-5)[..., None]
-    for c, w in reversed(level[:-1]):
-        guess = cv2.pyrUp(guess, dstsize=(w.shape[1], w.shape[0]))
-        k = np.clip(w * 4, 0, 1)[..., None]
-        guess = guess * (1 - k) + c / np.maximum(w, 1e-5)[..., None] * k
-    guess = cv2.GaussianBlur(guess, (0, 0), 1.2)
-    k = hole[..., None]
-    return out * (1 - k) + guess * k
+    return figura.flip(points, AXIS)
 
 
 # ---------- Pinturas ----------
@@ -241,19 +143,6 @@ def hem(rgba, x0, x1, last=911):
     return rgba
 
 
-def tuck(rgba, area, reach, line=5):
-    """Continua a pintura por baixo da peça vizinha, para não abrir fresta quando as duas se afastam.
-    A cor vem de dentro, para não alastrar a linha de contorno."""
-    core = rgba.copy()
-    core[..., 3] = cv2.erode(np.where(rgba[..., 3] > 200, 255, 0).astype(np.uint8), np.ones((3, 3)), iterations=line)
-    core[..., :3] *= core[..., 3:] / 255
-    spread = bleed(core, line + reach + 2)[..., :3]
-    solid = cv2.dilate((core[..., 3] > 0).astype(np.uint8), np.ones((3, 3)), iterations=line + reach) > 0
-    under = np.where(solid & (poly(area, 0) > 0.5), 255, 0).astype(np.float32)
-    a = rgba[..., 3:] / 255
-    return np.dstack([spread * (1 - a) + rgba[..., :3] * a, np.maximum(rgba[..., 3], under)])
-
-
 def ruler(rgba):
     """A linha da mesa que o desenho traz não faz parte da personagem: apaga-a onde não há nada por cima nem por baixo."""
     a = rgba[..., 3]
@@ -376,7 +265,7 @@ LINER = [(417, 254.4), (430, 253.8), (447, 254), (457, 255.6), (465, 258.4), (47
 IRIS = (455.6, 264.6)
 IRIS_R = 14.2
 BROW = [(421, 228.5), (430, 226.5), (440, 227), (452, 230.5), (466, 236), (479, 241.5), (490, 246.2), (496, 248.8)]
-EYE_N = 17
+side_of = lambda path, right: flip(path) if right else path
 
 
 def lids(right):
@@ -403,25 +292,13 @@ def lids(right):
     return out
 
 
-def alongside(path, n, up, down, scale, right, dark=(30, 64)):
-    """Tira de tinta escura ao longo de uma curva, com a opacidade tirada da própria escuridão."""
-    pts, length = spline(flip(path) if right else path, n)
-    fine, _ = spline(flip(path) if right else path, int(length * scale))
-    v = np.arange(int((up + down) * scale)) / scale - up
-    mx = np.repeat(fine[None, :, 0], len(v), 0)
-    my = fine[None, :, 1] + v[:, None]
-    strip = sample(kMaster, mx, my)
-    strip[..., 3] = 255 * (1 - step(dark[0], dark[1], lum(strip)))
-    return strip
-
-
 for name, right in (('L', False), ('R', True)):
     layers[f'lid{name}'] = lids(right)
 
 EXTRA = 2
 eye = {}
 for name, right in (('L', False), ('R', True)):
-    s = alongside(UPPER, EYE_N, 10.5, 1.2, EXTRA, right)
+    s = alongside(kMaster, side_of(UPPER, right), EYE_N, 10.5, 1.2, (30, 64))
     fine, _ = spline(UPPER, s.shape[1])
     v = np.arange(s.shape[0])[:, None] / EXTRA - 10.5
     tall = fine[:, 1] - np.interp(fine[:, 0], *zip(*LINER))
@@ -429,7 +306,7 @@ for name, right in (('L', False), ('R', True)):
     s[..., :3] = ink + 0.35 * np.minimum(s[..., :3], 40)
     s[..., 3] = 255 * step(-0.6, 0.6, v + tall[None]) * (1 - step(0.3, 1.2, v))
     eye[f'lash{name}'] = s
-    s = alongside(LOWER, EYE_N, 1.2, 3.4, EXTRA, right)
+    s = alongside(kMaster, side_of(LOWER, right), EYE_N, 1.2, 3.4, (30, 64))
     fine, _ = spline(LOWER, s.shape[1])
     v = np.arange(s.shape[0])[:, None] / EXTRA - 1.2
     thick = np.interp(fine[:, 0], [429, 436, 447, 457, 470, 484], [0.6, 2.4, 2.4, 1.7, 1.2, 0.5])[None]
@@ -458,21 +335,16 @@ def iris(x, y):
     return np.dstack([c, 255 * (1 - step(0.93, 0.99, r))])
 
 
-def white(x, y):
-    c = np.array([214, 224, 240], np.float32) - 26 * step(0.35, 1, np.abs(x))[..., None]
-    return np.dstack([c, np.full_like(x, 255)])
-
-
 def spark(x, y):
     a = 1 - step(0.8, 1.05, np.hypot((x + 0.49) / 0.24, (y + 0.04) / 0.19))
     return np.dstack([np.full((*x.shape, 3), 250), 255 * a])
 
 
-eye['iris'], eye['white'], eye['spark'] = disc(112, iris), disc(32, white), disc(112, spark)
+eye['iris'], eye['white'], eye['spark'] = disc(112, iris), white(), disc(112, spark)
 
 # --- Sobrancelhas: tinta tirada do mestre, esticada ao longo da linha.
 for name, right in (('L', False), ('R', True)):
-    s = alongside(BROW, EYE_N, 9, 9, EXTRA, right, (52, 84))
+    s = alongside(kMaster, side_of(BROW, right), EYE_N, 9, 9, (52, 84))
     v = np.arange(s.shape[0]) / EXTRA - 9
     u = np.linspace(0, 1, s.shape[1])
     low = 4.2 + 1.8 * np.sin(np.clip(u, 0, 1) * np.pi)
@@ -483,85 +355,11 @@ for name, right in (('L', False), ('R', True)):
 
 # --- Boca: lábio de cima, lábio de baixo e interior.
 MOUTH = [(480.8, 359.8), (488, 359.2), (496, 358.7), (503, 358.3), (508, 359.2), (512.4, 360), (517, 359.2), (522, 358.3), (529, 358.7), (537, 359.2), (543.8, 359.8)]
-MOUTH_N = 17
 line, _ = spline(MOUTH, 200)
-
-
-def lip(up, down):
-    fine = np.linspace(478.5, 546, int(67.5 * EXTRA))
-    y = np.interp(fine, line[:, 0], line[:, 1])
-    v = np.arange(int((up + down) * EXTRA)) / EXTRA - up
-    s = sample(kMaster, np.repeat(fine[None], len(v), 0), y[None] + v[:, None])
-    a = 1 - step(56, 74, lum(s))
-    # O brilho do lábio é claro como a pele: fecha-se o buraco que ele deixa.
-    outline, _ = cv2.findContours((a > 0.5).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    solid = np.zeros(a.shape, np.uint8)
-    cv2.drawContours(solid, [max(outline, key=cv2.contourArea)], -1, 1, -1)
-    s[..., 3] = 255 * np.maximum(a, cv2.erode(solid, np.ones((3, 3))))
-    return s
-
-
-eye['lipT'], eye['lipB'] = lip(15, 1.7), lip(0.6, 21)
-
-
-def inside(teeth):
-    def paint(x, y):
-        c = np.zeros((*x.shape, 3), np.float32) + np.array([20, 8, 46])
-        tongue = 1 - step(0.8, 1.0, np.hypot(x / 0.62, (y - 0.85) / 0.5))
-        c = c * (1 - tongue)[..., None] + np.array([84, 66, 172]) * tongue[..., None]
-        c = c * (1 - 0.35 * step(0.55, 0.2, y) * tongue)[..., None]
-        edge = -0.5 + 0.10 * np.sqrt(np.clip(1 - (x / 0.85) ** 2, 0, 1))
-        rows = [1 - step(edge, edge + 0.05, y)]
-        if teeth:
-            rows = [1 - step(0.04, 0.08, y), step(0.10, 0.14, y)]
-        for k, t in enumerate(rows):
-            t = t * (1 - step(0.84, 0.92, np.abs(x)))
-            white = np.array([222, 236, 246]) - 40 * step(0.35, 0.85, np.abs(x))[..., None]
-            gap = np.exp(-((((x * 5.2) % 1) - 0.5) / 0.05) ** 2)[..., None] * 34
-            c = c * (1 - t)[..., None] + (white - gap) * t[..., None]
-        return np.dstack([c, np.full_like(x, 255)])
-    return paint
-
-
+eye['lipT'], eye['lipB'] = (lip(kMaster, line, 478.5, 546, up, down, (56, 74)) for up, down in ((15, 1.7), (0.6, 21)))
 eye['cave'], eye['clench'] = disc(128, inside(False)), disc(128, inside(True))
 
-# ---------- Atlas ----------
-
-pieces = {}   # nome -> (imagem, retângulo na tela ou None)
-for name, img in layers.items():
-    ys, xs = np.where(img[..., 3] > 6)
-    x0, y0, x1, y1 = max(0, xs.min() - 2), max(0, ys.min() - 2), min(S, xs.max() + 3), min(S, ys.max() + 3)
-    pieces[name] = (bleed(img[y0:y1, x0:x1]), [int(x0), int(y0), int(x1 - x0), int(y1 - y0)])
-for name, img in {**strands, **eye}.items():
-    pieces[name] = (bleed(img) if name[:5] == 'braid' else img, None)
-
-W, PAD = 2048, 8
-order = sorted(pieces, key=lambda n: -pieces[n][0].shape[0])
-sky = np.zeros(W, int)
-spots = {}
-for name in order:
-    h, w = pieces[name][0].shape[:2]
-    w, h = w + PAD, h + PAD
-    best = min(range(0, W - w + 1, 2), key=lambda x: (sky[x:x + w].max(), x))
-    y = int(sky[best:best + w].max())
-    spots[name] = (best, y)
-    sky[best:best + w] = y + h
-H = int(np.ceil(sky.max() / 64) * 64)
-atlas = np.zeros((H, W, 4), np.float32)
-for name, (x, y) in spots.items():
-    img = pieces[name][0]
-    atlas[y:y + img.shape[0], x:x + img.shape[1]] = img
-
-os.makedirs(OUT, exist_ok=True)
-cv2.imwrite(f'{OUT}/atlas.webp', atlas.clip(0, 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 95])
-number = lambda v: round(float(v), 2)
-points = lambda path: [[number(x), number(y)] for x, y in path]
-
-
-def columns(path):
-    fine, _ = spline(path, 400)
-    xs = np.linspace(path[0][0], path[-1][0], EYE_N)
-    return points(np.stack([xs, np.interp(xs, fine[:, 0], fine[:, 1])], 1))
+# ---------- Medidas ----------
 
 
 def hang(path, image):
@@ -570,14 +368,35 @@ def hang(path, image):
     return points(line[np.linspace(0, len(image) - 1, 19).astype(int)])
 
 
-rig = {
-    'canvas': S, 'atlas': [W, H], 'axis': AXIS, 'table': 1010,
-    'pieces': {n: {'uv': [*spots[n], int(p[0].shape[1]), int(p[0].shape[0])], **({'at': p[1]} if p[1] else {})} for n, p in pieces.items()},
+jaws = np.linspace(478.5, 546, EYE_N)
+twin = lambda name, piece, *how, **more: [part(name + 'L', piece, *how, **more), part(name + 'R', piece, *how, mirror=True, **more)]
+right = lambda layer, move, cols, rows: [part(f'{layer}R{i}', f'{layer}{i}', move, cols, rows, pose=i, right=True, **({} if i else {'mirror': True})) for i in range(3)]
+hands = [p for pair in zip(right('fore', 'forearm', 14, 12), right('cuff', 'sleeve', 5, 5)) for p in pair]
+
+pack('zuleika', layers, {**strands, **eye}, {
+    'axis': AXIS,
+    # De trás para a frente.
+    'parts': [
+        part('curtain', 'curtain', 'curtain', 12, 18), part('body', 'body', 'body', 16, 20),
+        part('jackL', 'jack0', 'sleeve', 10, 12, pose=0), *right('jack', 'sleeve', 10, 12),
+        # A trança de fora faz a silhueta: o contraluz continua nela.
+        *twin('braidC', 'braidC', 'strand', 1, 18, rim=0.42), *twin('braidB', 'braidB', 'strand', 1, 18),
+        part('earL', 'earL', 'head', 2, 3, depth=-0.3), part('earR', 'earR', 'head', 2, 3, depth=-0.3), part('face', 'face', 'face', 16, 22),
+        *features(), *twin('braidA', 'braidA', 'strand', 1, 18, front=True), part('cap', 'cap', 'cap', 12, 8),
+        *twin('earring', 'earring', 'pendant', 1, 3, hook=[408.5, 321]),
+        part('foreL', 'fore0', 'forearm', 14, 8, pose=0), part('cuffL', 'cuff0', 'sleeve', 5, 5, pose=0), *hands,
+    ],
     # Cabeça: oval que dá o volume à rotação. Pescoço: onde ela gira.
-    'head': {'center': [AXIS, 250], 'radius': [124, 178], 'pivot': [AXIS, 425], 'nose': [512, 322]},
+    'head': {'center': [AXIS, 250], 'radius': [124, 178], 'pivot': [AXIS, 425], 'nose': [512, 322], 'neck': [505, 385]},
+    # Cabelo: onde a capa passa a mexer-se com a testa, onde recua para trás, e onde a cortina deixa de seguir a cabeça.
+    'hair': {'depth': [70, 200], 'back': [100, 145, 90, 190], 'drape': [230, 640], 'fall': [210, 690], 'shade': [0.62, 0.5, 0.56, 9]},
+    # Onde a silhueta apanha luz por trás.
+    'glow': {'curtain': [185, 150, 195], 'cap': [152, 195, 200, 170], 'body': [130, 215, 690, 640], 'sleeve': [200, 330]},
     # As duas pálpebras nas mesmas colunas: é o que as deixa fechar sem frincha.
-    'eye': {'upper': columns(UPPER), 'lower': columns(LOWER), 'iris': list(IRIS), 'radius': IRIS_R},
-    'mouth': points(np.stack([np.linspace(478.5, 546, MOUTH_N), np.interp(np.linspace(478.5, 546, MOUTH_N), line[:, 0], line[:, 1])], 1)),
+    'eye': {'upper': columns(UPPER), 'lower': columns(LOWER), 'iris': list(IRIS), 'radius': IRIS_R, 'reach': [8.5, 10.5, 5], 'squint': 4.4, 'wide': 9},
+    'mouth': points(np.stack([jaws, np.interp(jaws, line[:, 0], line[:, 1])], 1)),
+    # Quanto a boca abre e o queixo desce, e a altura do rosto que desce com ele.
+    'jaw': {'gap': 25, 'drop': 13, 'from': [352, 402]},
     # Tiras pintadas ao longo de uma linha: quanto sobem e descem em relação a ela.
     'strips': {
         'lash': {'line': points(spline(UPPER, EYE_N)[0]), 'up': 10.5, 'down': 1.2},
@@ -585,23 +404,12 @@ rig = {
         'brow': {'line': points(spline(BROW, EYE_N)[0]), 'up': 9, 'down': 9},
         'lipT': {'up': 15, 'down': 1.7}, 'lipB': {'up': 0.6, 'down': 21},
     },
-    'strands': {'braidA': {'line': hang(pathA, strands['braidA']), 'width': STRAND_W}, 'braidB': {'line': hang(pathB, strands['braidB']), 'width': STRAND_W},
-                'braidC': {'line': hang(pathC, strands['braidC']), 'width': STRAND_W}},
-    'hook': [408.5, 321],
-    # Por pose do braço direito de quem vê: cotovelo e boca da manga. A pose 0 é a do lado esquerdo.
-    'arms': [{'elbow': [112, 912], 'rim': [146, 905], 'wrist': [262, 925]}, {'elbow': [820, 880], 'rim': [772, 712], 'wrist': [706, 545]},
-             {'elbow': [885, 890], 'rim': [879, 752], 'wrist': [858, 590]}],
-}
-with open(f'{OUT}/rig.json', 'w') as f:
-    json.dump(rig, f, separators=(',', ':'))
-    f.write('\n')
-print(f'atlas {W}x{H}, {len(pieces)} peças, {os.path.getsize(OUT + "/atlas.webp") // 1024} KB; ocupação '
-      f'{sum(p[0].shape[0] * p[0].shape[1] for p in pieces.values()) / (W * H):.0%}')
-
-if '--qa' in sys.argv:
-    qa = sys.argv[sys.argv.index('--qa') + 1]
-    os.makedirs(qa, exist_ok=True)
-    grid = ((np.indices((H, W)).sum(0) // 16) % 2 * 26 + 200).astype(np.float32)[..., None].repeat(3, 2)
-    a = atlas[..., 3:] / 255
-    cv2.imwrite(f'{qa}/atlas.png', (grid * (1 - a) + atlas[..., :3] * a).clip(0, 255).astype(np.uint8))
-    np.savez_compressed(f'{qa}/camadas.npz', **{n: v.clip(0, 255).astype(np.uint8) for n, v in layers.items()})
+    'strands': {name: {'line': hang(path, strands[name]), 'width': STRAND_W} for name, path in (('braidA', pathA), ('braidB', pathB), ('braidC', pathC))},
+    # Por pose do braço direito de quem vê: cotovelo, boca da manga e pulso. A pose 0 é a do lado esquerdo.
+    # `pull`: quanto a manga acompanha o braço, e onde. `hold`: o ponto do queixo que a mão segura. `fingers`: os que tamborilam.
+    'arms': [
+        {'elbow': [112, 912], 'rim': [146, 905], 'wrist': [262, 925], 'pull': [0.4, [270, 190], [690, 860]], 'near': [180, 460], 'fingers': [395, 470, 905, 940]},
+        {'elbow': [820, 880], 'rim': [772, 712], 'wrist': [706, 545], 'pull': [0.35, [700, 760], [900, 760], [640, 690]], 'hold': [560, 400]},
+        {'elbow': [885, 890], 'rim': [879, 752], 'wrist': [858, 590], 'pull': [0.35, [700, 760], [900, 760], [640, 690]]},
+    ],
+}, soft=strands)

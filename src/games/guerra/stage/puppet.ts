@@ -145,7 +145,7 @@ export class Puppet implements Actor {
     this.character = CAST[id];
     this.#skin = art.skin.image as HTMLImageElement;
     this.#goal = faceOf(id, 'idle');
-    this.#seed = { star: 2, nami: 3 }[id];
+    this.#seed = 2;
     const { bounce, calm } = this.character.body;
     const k = 95 / calm;
     const c = 13 - bounce * 2.2;

@@ -49,8 +49,8 @@ docs/REGRAS.md        estado de cada regra e questões por validar
 docs/arte/            direcção artística, auditoria, referências e pinturas de origem
   DIRECAO.md          o que se procura, regras de desenho e decisões
   AUDITORIA.md        o que estava mal, o que se resolveu e o que falta
-  zuleika/            ficha, camadas, malha, animação e verificação
-scripts/              preparação da arte: `rig-zuleika.py` recorta, `qa-zuleika.py` verifica
+  zuleika/, nami/     ficha, camadas, malha, animação e verificação de cada uma
+scripts/              preparação da arte: `rig-<nome>.py` recorta, `qa-figura.py` verifica
 ```
 
 - **O motor decide tudo.** Recebe comandos (`dispatch`) e devolve eventos, ou recusa com um motivo. Cada comando
@@ -59,9 +59,9 @@ scripts/              preparação da arte: `rig-zuleika.py` recorta, `qa-zuleik
   arsenal é só um número.
 - **O motor não espera pela cena; a cena é que segura a mesa.** O `Director` recebe os eventos, anima-os por ordem e
   só depois deixa a partida avançar. Trocar a cena não mexe em regra nenhuma.
-- **As personagens entram pelo contrato `Actor`**, e a cena não sabe como cada uma está feita. A Zuleika é uma figura
-  em camadas (`stage/figure/`, 39 peças numa malha). A Star e a Nami ainda são uma pintura só com o rosto desenhado por
-  cima (`stage/puppet.ts`), à espera de arte própria.
+- **As personagens entram pelo contrato `Actor`**, e a cena não sabe como cada uma está feita. A Zuleika e a Nami
+  são figuras em camadas (`stage/figure/`, 39 e 36 peças, cada uma numa só malha). A Star ainda é uma pintura só com o
+  rosto desenhado por cima (`stage/puppet.ts`), à espera de arte própria.
 - **A mesma semente repete a mesma partida**, o que permite reproduzir qualquer problema.
 
 Para juntar outro jogo a We Need War, implementa `MiniGame` (`src/shell/minigame.ts`) e acrescenta-o à lista em

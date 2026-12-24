@@ -2,8 +2,11 @@ import type { Gesture } from '../stage/actor.ts';
 import { REST, type Face } from '../stage/face.ts';
 
 export type CharacterId = 'zuleika' | 'star' | 'nami';
-/** Personagens ainda feitas de uma pintura só, com o rosto desenhado por cima. A Zuleika já tem camadas. */
-export type PaintedId = Exclude<CharacterId, 'zuleika'>;
+/** Personagens construídas em camadas. */
+export type LayeredId = 'zuleika' | 'nami';
+/** Personagens ainda feitas de uma pintura só, com o rosto desenhado por cima. */
+export type PaintedId = Exclude<CharacterId, LayeredId>;
+export const isPainted = (id: CharacterId): id is PaintedId => id === 'star';
 
 export type Mood =
   | 'idle' | 'smug' | 'laugh' | 'angry' | 'shocked' | 'sad' | 'crying'
@@ -102,14 +105,15 @@ export const CAST: Readonly<Record<CharacterId, Character>> = {
     name: 'Nami Senji',
     short: 'Nami',
     origin: 'Japão',
-    age: '20 a 23',
-    traits: 'Calma, inteligente, estratégica, provocadora',
+    age: '22',
+    traits: 'Observadora, reservada, fria, calculista',
     motto: 'Hmph. Ainda achas que vais ganhar?',
     color: '#ff7fa8',
     voice: { pitch: 226, spread: 30, rate: 28 },
     play: { recall: 0.82, haste: 1.18 },
     body: { bounce: 0.6, sway: 0.8, calm: 1.5 },
-    triumph: { mood: 'laugh', gesture: 'nod' },
+    // Nem um festejo: a mão aberta, como quem mostra uma conta certa.
+    triumph: { mood: 'flirt', gesture: 'nod' },
     // Demora. Já te tinha visto, mas só levanta os olhos quando lhe apetece.
     entrance: { travel: 2.6, wait: 2.7, before: 'bored', mood: 'focus', gesture: null, threat: 'Não tenho pressa. Lembro-me de quase tudo.' },
   },
@@ -122,14 +126,6 @@ const FACES: Readonly<Record<PaintedId, Readonly<Record<Mood, Partial<Face>>>>> 
     laugh: { open: 1.15, wide: 0.7 },
     proud: { lidL: 1.1, lidR: 1.1, sparkle: 1, open: 0.35, smile: 0.9 },
     bored: { wide: -0.6, smirk: 0.6 },
-  }),
-  nami: moods({
-    smug: { smirk: 0.7, smile: 0.5, lidL: 0.6, lidR: 0.6, blush: 0.2 },
-    laugh: { open: 0.55, wide: 0.45, smile: 1 },
-    angry: { open: 0, teeth: 0, wide: -0.1, smile: -1, gloom: 0.55, lidL: 0.7, lidR: 0.7 },
-    shocked: { open: 0.45, blush: 0.6 },
-    proud: { lidL: 0, lidR: 0, smile: 0.8 },
-    pout: { lookX: 0.9 },
   }),
 };
 

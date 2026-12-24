@@ -1,56 +1,62 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'vitest';
-import { ZULEIKA, ZULEIKA_MOODS, type Expression } from '../src/games/guerra/cast/acting.ts';
+import { NAMI, NAMI_MANNER, ZULEIKA, ZULEIKA_MANNER, type Expression } from '../src/games/guerra/cast/acting.ts';
 import { FIGURE_SIZE, FigureGeometry, restPose, type FigureRig, type Pose } from '../src/games/guerra/stage/figure/geometry.ts';
 
-const rig = JSON.parse(readFileSync(new URL('../src/games/guerra/art/zuleika/rig.json', import.meta.url), 'utf8')) as FigureRig;
-const figure = new FigureGeometry(rig);
-const PIXEL = rig.canvas / FIGURE_SIZE;
+const load = (id: string) => JSON.parse(readFileSync(new URL(`../src/games/guerra/art/${id}/rig.json`, import.meta.url), 'utf8')) as FigureRig;
+/** `edge`: contorno da cara à altura dos olhos, e quanto pode andar com a cabeça toda virada. */
+const CASES = [
+  { name: 'Zuleika', rig: load('zuleika'), edge: [392, 633, 20], all: ZULEIKA as Record<string, Expression>, moods: ZULEIKA_MANNER.moods },
+  { name: 'Nami', rig: load('nami'), edge: [415, 609, 30], all: NAMI as Record<string, Expression>, moods: NAMI_MANNER.moods },
+] as const;
 
-function posed(change: Partial<Pose>): Float32Array {
-  figure.deform({ ...restPose(), ...change });
-  return figure.position.slice();
-}
+describe.each(CASES)('esqueleto: $name', ({ rig, edge: [left, right, most], all, moods }) => {
+  const figure = new FigureGeometry(rig);
+  const PIXEL = rig.canvas / FIGURE_SIZE;
 
-/** Vértices de uma peça, já em pixels da pintura. */
-function points(position: Float32Array, name: string): [number, number][] {
-  const { start, count } = figure.part(name);
-  return Array.from({ length: count }, (_, i) => [
-    position[(start + i) * 3]! * PIXEL + rig.axis,
-    rig.table - position[(start + i) * 3 + 1]! * PIXEL,
-  ]);
-}
+  function posed(change: Partial<Pose>): Float32Array {
+    figure.deform({ ...restPose(), ...change });
+    return figure.position.slice();
+  }
 
-function acted(expression: Expression): Partial<Pose> {
-  const { arm, breath: _, lookX, lookY, ...rest } = expression;
-  const arms = restPose().arm;
-  arms.forEach((state, i) => (state.alpha = i === arm ? 1 : 0));
-  return { ...rest, gazeX: lookX, gazeY: lookY, arm: arms };
-}
+  /** Vértices de uma peça, já em pixels da pintura. */
+  function points(position: Float32Array, name: string): [number, number][] {
+    const { start, count } = figure.part(name);
+    return Array.from({ length: count }, (_, i) => [
+      position[(start + i) * 3]! * PIXEL + rig.axis,
+      rig.table - position[(start + i) * 3 + 1]! * PIXEL,
+    ]);
+  }
 
-/** Pares de triângulos dobrados sobre si próprios: na pintura virariam manchas ou buracos. */
-function folded(position: Float32Array): string[] {
-  const bad = new Set<string>();
-  for (const part of figure.parts) {
-    const p = points(position, part.name);
-    if (figure.extra[part.start * 4 + 2] === 0) continue;
-    const cols = part.cols + 1;
-    const flip = part.mirror ? -1 : 1;
-    for (let r = 0; r < part.rows; r++) {
-      for (let c = 0; c < part.cols; c++) {
-        const a = p[r * cols + c]!;
-        const b = p[r * cols + c + 1]!;
-        const d = p[(r + 1) * cols + c]!;
-        const area = ((b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])) * flip;
-        if (area < -0.05) bad.add(part.name);
+  function acted(expression: Expression): Partial<Pose> {
+    const { arm, breath: _, lookX, lookY, ...rest } = expression;
+    const arms = restPose().arm;
+    arms.forEach((state, i) => (state.alpha = i === arm ? 1 : 0));
+    return { ...rest, gazeX: lookX, gazeY: lookY, arm: arms };
+  }
+
+  /** Pares de triângulos dobrados sobre si próprios: na pintura virariam manchas ou buracos. */
+  function folded(position: Float32Array): string[] {
+    const bad = new Set<string>();
+    for (const part of figure.parts) {
+      const p = points(position, part.name);
+      if (figure.extra[part.start * 4 + 2] === 0) continue;
+      const cols = part.cols + 1;
+      const flip = part.mirror ? -1 : 1;
+      for (let r = 0; r < part.rows; r++) {
+        for (let c = 0; c < part.cols; c++) {
+          const a = p[r * cols + c]!;
+          const b = p[r * cols + c + 1]!;
+          const d = p[(r + 1) * cols + c]!;
+          const area = ((b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])) * flip;
+          if (area < -0.05) bad.add(part.name);
+        }
       }
     }
+    return [...bad];
   }
-  return [...bad];
-}
 
-describe('esqueleto da Zuleika', () => {
   it('em repouso, cada folha fica exatamente onde foi pintada', () => {
     const position = posed({});
     for (const name of ['face', 'cap', 'body', 'jackL', 'foreL', 'cuffL']) {
@@ -71,12 +77,13 @@ describe('esqueleto da Zuleika', () => {
     };
     const nose = shift(512, 322);
     assert.ok(nose > 35, `nariz ${nose}`);
-    assert.ok(shift(392, 250) < 20 && shift(633, 250) < 20);
-    assert.ok(shift(392, 250) > 0, 'a cabeça acompanha');
+    // A cara da Nami é mais estreita do que a cabeça: o contorno fica mais à frente e anda um pouco mais.
+    assert.ok(shift(left, 250) < most && shift(right, 250) < most);
+    assert.ok(shift(left, 250) > 0, 'a cabeça acompanha');
   });
 
   it('nenhuma peça se dobra, em nenhuma expressão, com a cabeça em qualquer extremo', () => {
-    for (const [name, expression] of Object.entries(ZULEIKA)) {
+    for (const [name, expression] of Object.entries(all)) {
       for (const yaw of [-1, 0, 1]) {
         for (const pitch of [-1, 1]) {
           const position = posed({ ...acted(expression), yaw, pitch, roll: 0.2 * yaw, tip: 26 * yaw, whip: -11 * yaw, curtain: 16 * yaw, breath: 2 });
@@ -119,7 +126,7 @@ describe('esqueleto da Zuleika', () => {
   });
 
   it('só um braço direito está à vista em cada pose', () => {
-    for (const expression of [ZULEIKA_MOODS.idle, ZULEIKA_MOODS.thinking, ZULEIKA_MOODS.flirt]) {
+    for (const expression of [moods.idle, moods.thinking, moods.flirt]) {
       const position = posed(acted(expression));
       [0, 1, 2].forEach((pose) => {
         const seen = points(position, `foreR${pose}`).some(([x]) => Math.abs(x - rig.axis) > 1);
@@ -145,9 +152,9 @@ describe('esqueleto da Zuleika', () => {
   });
 });
 
-describe('representação da Zuleika', () => {
+describe.each(CASES)('representação: $name', ({ all: expressions, moods }) => {
   it('tem doze expressões e todas se distinguem', () => {
-    const all = Object.entries(ZULEIKA);
+    const all = Object.entries(expressions);
     assert.equal(all.length, 12);
     const scale: Partial<Record<keyof Expression, number>> = { browL: 0.12, browR: 0.12, cornerL: 0.14, cornerR: 0.14, lean: 0.05, shrug: 0.05 };
     const distance = (a: Expression, b: Expression) =>
@@ -158,7 +165,7 @@ describe('representação da Zuleika', () => {
   });
 
   it('na derrota contém-se: a boca não abre e os olhos descem', () => {
-    const { open, lookY, press } = ZULEIKA_MOODS.crying;
+    const { open, lookY, press } = moods.crying;
     assert.equal(open, 0);
     assert.ok(lookY > 0.4 && press > 0.5);
   });

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CALM, type Expression } from '../../cast/acting.ts';
+import { CALM, type Expression, type Manner } from '../../cast/acting.ts';
 import { CAST, type Character, type CharacterId, type Mood } from '../../cast/characters.ts';
 import { clamp, drift, Spring } from '../motion.ts';
 import type { Actor, Gaze, Gesture } from '../actor.ts';
@@ -27,6 +27,7 @@ const FRAGMENT = /* glsl */ `
   uniform sampler2D uMap;
   uniform vec4 uIris, uSpark, uWhite, uCap;   // retângulos no atlas: x, y, largura, altura
   uniform vec4 uCapAt;                        // o cabelo na pintura
+  uniform vec3 uShade;                        // a sombra dele na pele
   uniform vec3 uKey, uFill, uRim, uAmbient, uFlashColor;
   uniform vec2 uKeyDir, uRimDir;
   uniform float uGrey, uFlash, uOpacity, uEncode;
@@ -56,7 +57,7 @@ const FRAGMENT = /* glsl */ `
     if (kind == 3) {
       vec2 h = (vExtra.xy - uCapAt.xy) / uCapAt.zw;
       if (h.x > 0.0 && h.x < 1.0 && h.y > 0.0 && h.y < 1.0)
-        skin.rgb *= mix(vec3(1.0), vec3(0.62, 0.5, 0.56), texture2D(uMap, uCap.xy + h * uCap.zw).a);
+        skin.rgb *= mix(vec3(1.0), uShade, texture2D(uMap, uCap.xy + h * uCap.zw).a);
     }
     #ifdef FADES
       vec3 light = uAmbient + uKey * 0.6 + uFill * 0.4;
@@ -101,7 +102,7 @@ const VEIL = /* glsl */ `
 export interface FigureArt {
   readonly rig: FigureRig;
   readonly atlas: THREE.Texture;
-  readonly moods: Readonly<Record<Mood, Expression>>;
+  readonly manner: Manner;
 }
 
 type Muscle = Exclude<keyof Expression, 'arm'>;
@@ -121,7 +122,7 @@ export class Figure implements Actor {
   readonly surface: THREE.Mesh;
   /** A mesma malha com luz de estúdio, para os retratos. Vive fora do palco. */
   readonly print: THREE.Mesh;
-  readonly frames = { face: [512, 262, 420], eyes: [512, 262, 330], bust: [512, 512, 1024] } as const;
+  readonly frames: Actor['frames'];
   readonly geometry: FigureGeometry;
   readonly pose: Pose = restPose();
   readonly #art: FigureArt;
@@ -141,8 +142,10 @@ export class Figure implements Actor {
   #armUntil = Infinity;
   readonly #settle = new Spring(0, 150, 17);
 
-  readonly #yaw = new Spring(0, 62, 14);
-  readonly #pitch = new Spring(0, 62, 14);
+  readonly #yaw: Spring;
+  readonly #pitch: Spring;
+  /** Para onde a cabeça já se decidiu a ir. Os olhos vão sempre à frente. */
+  readonly #heading = { x: 0, y: 0 };
   readonly #roll = new Spring(0, 70, 13);
   readonly #headY = new Spring(0, 90, 13);
   readonly #squash = new Spring(0, 210, 13);
@@ -161,6 +164,8 @@ export class Figure implements Actor {
   #eyeY = 0;
   #dart = { x: 0, y: 0, at: 0 };
   #blink = 0;
+  /** Duração do piscar que está a acontecer. */
+  #blinking = 0.2;
   #blinkAt = 2;
   #talkUntil = 0;
   #tap = 0;
@@ -175,8 +180,12 @@ export class Figure implements Actor {
     this.character = CAST[id];
     this.#art = art;
     this.#seed = { zuleika: 1, star: 2, nami: 3 }[id];
-    this.#goal = art.moods.idle;
-    const { arm: _, ...now } = { ...CALM, ...art.moods.idle };
+    const { moods, frames, neck } = art.manner;
+    this.frames = frames;
+    this.#yaw = new Spring(0, ...neck);
+    this.#pitch = new Spring(0, ...neck);
+    this.#goal = moods.idle;
+    const { arm: _, ...now } = { ...CALM, ...moods.idle };
     this.#now = now;
     this.geometry = new FigureGeometry(art.rig);
 
@@ -196,7 +205,7 @@ export class Figure implements Actor {
     };
     this.#uniforms = {
       uMap: { value: art.atlas }, uIris: patch('iris'), uSpark: patch('spark'), uWhite: patch('white'), uCap: patch('cap'),
-      uCapAt: { value: new THREE.Vector4(...art.rig.pieces['cap']!.at!) },
+      uCapAt: { value: new THREE.Vector4(...art.rig.pieces['cap']!.at!) }, uShade: { value: new THREE.Vector3().fromArray(art.rig.hair.shade) },
       uKey: { value: new THREE.Color(0.42, 0.36, 0.34) }, uFill: { value: new THREE.Color(0.3, 0.16, 0.42) },
       uRim: { value: new THREE.Color(1, 0.35, 0.5) }, uAmbient: { value: new THREE.Color(0.66, 0.62, 0.66) },
       uKeyDir: { value: new THREE.Vector2(0.4, 0.9) }, uRimDir: { value: new THREE.Vector2(0.8, 0.6) },
@@ -257,15 +266,16 @@ export class Figure implements Actor {
   feel(mood: Mood): void {
     if (mood === this.#mood) return;
     this.#mood = mood;
-    this.#goal = this.#art.moods[mood];
+    const { moods, blink, show } = this.#art.manner;
+    this.#goal = moods[mood];
     // Mudar de cara pede um piscar de olhos, menos no espanto.
     if (mood === 'shocked' || mood === 'panic') {
       this.#blinkAt = 2.4;
       this.#squash.kick(0.5);
-    } else if (this.#blinkAt > 0.5) this.#blinkAt = 0.02;
+    } else if (blink.turn && this.#blinkAt > 0.5) this.#blinkAt = 0.02;
     this.#reach(this.#goal.arm);
-    // O dedo levantado é um ponto final, não uma posição de descanso.
-    this.#armUntil = this.#goal.arm === 2 ? this.#time + 1.9 : Infinity;
+    // A mão levantada é um ponto final, não uma posição de descanso.
+    this.#armUntil = this.#goal.arm === 2 ? this.#time + show : Infinity;
   }
 
   /** Troca a pose do braço direito. */
@@ -287,38 +297,25 @@ export class Figure implements Actor {
   }
 
   gesture(kind: Gesture): void {
-    switch (kind) {
-      case 'nod':
-        this.#pitch.kick(-4.4);
-        break;
-      case 'shake':
-        this.#yaw.kick(6.5);
-        break;
-      case 'slam':
-        // Uma mão só. Sobe, fica um instante no ar e cai de uma vez.
-        this.#reach(0);
-        this.#strike = 0;
-        this.#pitch.kick(1.8);
-        break;
-      case 'hop':
-        // Ela não salta: endireita-se e levanta o queixo.
-        this.#pitch.kick(3.4);
-        this.#headY.kick(-46);
-        this.#squash.kick(0.45);
-        break;
-      case 'recoil':
-        this.#pitch.kick(2.6);
-        this.#lean.kick(-70 * Math.sign(this.root.position.x || 1));
-        this.#squash.kick(-0.5);
-        break;
-      case 'tap':
-        this.#tap = 1.7;
-        break;
-      case 'lean':
-        this.#pitch.kick(-2);
-        this.#squash.kick(0.3);
-        break;
+    const move = this.#art.manner.gestures[kind];
+    this.#pitch.kick(move.pitch ?? 0);
+    this.#yaw.kick(move.yaw ?? 0);
+    this.#headY.kick(move.headY ?? 0);
+    this.#squash.kick(move.squash ?? 0);
+    // Recua para o lado de fora da mesa.
+    this.#lean.kick((move.away ?? 0) * -Math.sign(this.root.position.x || 1));
+    if (move.blink) this.#close(move.blink);
+    if (kind === 'tap') this.#tap = 1.7;
+    if (kind === 'slam') {
+      // Uma mão só. Sobe, fica um instante no ar e cai de uma vez.
+      this.#reach(0);
+      this.#strike = 0;
     }
+  }
+
+  /** Fecha os olhos durante `seconds`, contando a descida e a subida das pálpebras. */
+  #close(seconds: number): void {
+    this.#blink = this.#blinking = seconds;
   }
 
   flash(color: THREE.ColorRepresentation, amount = 0.75): void {
@@ -356,6 +353,7 @@ export class Figure implements Actor {
     this.#time = time;
     this.#contact.rotation.x = -Math.PI / 2 - this.root.rotation.x;
     const { pose } = this;
+    const { manner } = this.#art;
     const { calm, sway } = this.character.body;
     const s = this.#seed;
     const life = this.#slumped ? 0.4 : 1;
@@ -364,17 +362,22 @@ export class Figure implements Actor {
 
     // Olhos primeiro, em saltos curtos; a cabeça vai atrás, menos e mais devagar.
     if (time > this.#dart.at) {
-      const wide = Math.random() < 0.25 ? 0.16 : 0.06;
-      this.#dart = { x: (Math.random() - 0.5) * wide * 2, y: (Math.random() - 0.5) * wide, at: time + 0.7 + Math.random() * 2.2 };
+      const [small, large, rest, more] = manner.glance;
+      const wide = Math.random() < 0.25 ? large : small;
+      this.#dart = { x: (Math.random() - 0.5) * wide * 2, y: (Math.random() - 0.5) * wide, at: time + rest + Math.random() * more };
     }
     const seek = 1 - Math.exp(-dt * 24);
     const far = Math.abs(this.#gaze.x - this.#eyeX) + Math.abs(this.#gaze.y - this.#eyeY);
-    if (far > 0.75 && this.#blinkAt > 0.4) this.#blinkAt = 0.03;
+    if (manner.blink.turn && far > 0.75 && this.#blinkAt > 0.4) this.#blinkAt = 0.03;
     this.#eyeX += (this.#gaze.x + this.#dart.x - this.#eyeX) * seek;
     this.#eyeY += (this.#gaze.y + this.#dart.y - this.#eyeY) * seek;
+    const heed = 1 - Math.exp(-dt * manner.heed);
+    this.#heading.x += (clamp(this.#gaze.x, -1, 1) - this.#heading.x) * heed;
+    this.#heading.y += (clamp(this.#gaze.y, -1, 1) - this.#heading.y) * heed;
     const chin = this.#arm === 1 ? 0.45 : 1;
-    this.#yaw.target = (clamp(this.#gaze.x, -1, 1) * 0.68 + now.yaw) * chin + drift(time * 0.42, s) * 0.07 * life;
-    this.#pitch.target = (clamp(this.#gaze.y, -1, 1) * 0.55 + now.pitch) * chin + drift(time * 0.37, s + 4) * 0.06 * life;
+    const [turn, nod] = manner.follow;
+    this.#yaw.target = (this.#heading.x * turn + now.yaw) * chin + drift(time * 0.42, s) * 0.07 * life;
+    this.#pitch.target = (this.#heading.y * nod + now.pitch) * chin + drift(time * 0.37, s + 4) * 0.06 * life;
     this.#roll.target = now.roll + drift(time * 0.29, s + 2) * 0.012 * life;
     this.#headY.target = this.#slumped ? 16 : 0;
     this.#lean.target = now.lean + drift(time * 0.23, s + 6) * 2.4 * life;
@@ -422,6 +425,7 @@ export class Figure implements Actor {
 
   #arms(dt: number, time: number): void {
     const { pose } = this;
+    const { manner, rig } = this.#art;
     if (time > this.#armUntil) {
       this.#armUntil = Infinity;
       this.#reach(0);
@@ -436,31 +440,34 @@ export class Figure implements Actor {
     if (this.#from !== this.#arm) {
       const old = pose.arm[this.#from]!;
       old.alpha = this.#swap < CUT ? 1 : 0;
-      old.angle = this.#from === 0 ? 0 : -0.35 * away * away;
-      old.drop = this.#from === 0 ? 0 : 150 * away * away;
+      const [turn, sink] = rig.arms[this.#from]!.enter ?? [1, 1];
+      old.angle = this.#from === 0 ? 0 : -0.35 * turn * away * away;
+      old.drop = this.#from === 0 ? 0 : 150 * sink * away * away;
     }
     const next = pose.arm[this.#arm]!;
     if (this.#from === this.#arm || this.#swap >= CUT) next.alpha = 1;
-    next.angle = this.#arm === 0 ? 0 : late * -0.42 + drift(time * 0.7, 31) * 0.012;
-    next.drop = this.#arm === 0 ? 0 : Math.max(-6, late * 120);
+    const [turn, sink] = rig.arms[this.#arm]!.enter ?? [1, 1];
+    next.angle = this.#arm === 0 ? 0 : late * -0.42 * turn + drift(time * 0.7, 31) * 0.012;
+    next.drop = this.#arm === 0 ? 0 : Math.max(-6, late * 120) * sink;
 
     if (this.#tap > 0) this.#tap -= dt;
     pose.tap = clamp(this.#tap * 3);
-    pose.beat = time * 17;
+    pose.beat = time * manner.tempo;
     const leave = this.#from === 0 && this.#swap < CUT ? away * away * 0.5 : 0;
     // Acima disto a manga deixava ver o corte do antebraço.
     const reach = (v: number) => clamp(0.24 * Math.tanh(v / 0.24), -0.015, 0.24);
     const landed = this.#strike >= STRIKE;
     this.#strike += dt;
+    const { force } = manner;
     if (!landed && this.#strike >= STRIKE) {
-      this.#pitch.kick(-5.5);
-      this.#squash.kick(-1.1);
-      this.#headY.kick(70);
-      this.#earring.kick(3.2);
-      this.#liftL.kick(1.1);
+      this.#pitch.kick(-5.5 * force);
+      this.#squash.kick(-1.1 * force);
+      this.#headY.kick(70 * force);
+      this.#earring.kick(3.2 * force);
+      this.#liftL.kick(1.1 * force);
     }
     pose.liftL = reach(this.#liftL.update(dt) * 0.55);
-    pose.liftR = reach(this.#liftR.update(dt) * 0.55 + leave + (this.#arm === 0 && this.#from !== 0 ? Math.max(0, late) * 0.42 : 0) + strike(this.#strike) * 0.6);
+    pose.liftR = reach(this.#liftR.update(dt) * 0.55 + leave + (this.#arm === 0 && this.#from !== 0 ? Math.max(0, late) * 0.42 : 0) + strike(this.#strike) * (0.2 + 0.4 * force));
   }
 
   #face(dt: number, time: number): void {
@@ -468,13 +475,14 @@ export class Figure implements Actor {
     const now = this.#now;
     this.#blinkAt -= dt;
     if (this.#blinkAt <= 0) {
-      this.#blink = 0.2;
+      const { time: length, twice, rest, more } = this.#art.manner.blink;
+      this.#close(length);
       // Às vezes dois seguidos; de resto, longas pausas: olhar fixo é poder.
-      this.#blinkAt = Math.random() < 0.14 ? 0.32 : 2.4 + Math.random() * 4.2;
+      this.#blinkAt = Math.random() < twice ? length + 0.12 : rest + Math.random() * more;
     }
     this.#blink = Math.max(0, this.#blink - dt);
     // Fecha depressa, abre devagar.
-    const t = 1 - this.#blink / 0.2;
+    const t = 1 - this.#blink / this.#blinking;
     const shut = this.#blink > 0 ? (t < 0.3 ? t / 0.3 : 1 - (t - 0.3) / 0.7) : 0;
     const open = 1 - shut * shut * (3 - 2 * shut);
 
@@ -484,8 +492,10 @@ export class Figure implements Actor {
     pose.gazeY = clamp(Math.max(least, -this.#eyeY * 0.9 + now.lookY), -1, 1);
     // A pálpebra segue a íris: quem olha para baixo baixa-a.
     const follow = 1 - Math.max(0, pose.gazeY) * 0.3 + Math.max(0, -pose.gazeY) * 0.12;
-    pose.lidL = now.lidL * follow * open;
-    pose.lidR = now.lidR * follow * open;
+    // Mas só até certo ponto: somada a uma cara triste, fechava os olhos de quem está só a olhar para baixo.
+    const lid = (goal: number) => Math.max(goal * follow, Math.min(goal, 0.42)) * open;
+    pose.lidL = lid(now.lidL);
+    pose.lidR = lid(now.lidR);
     pose.squint = now.squint + shut * 0.25;
     pose.iris = now.iris;
     pose.browL = now.browL - shut * 0.8;
@@ -519,7 +529,7 @@ export class Figure implements Actor {
 
   /** Põe a cara de um estado, já acabada, para os retratos fixos e as figuras das cartas. */
   freeze(mood: Mood, change: Partial<Pose> = {}): void {
-    const goal = this.#art.moods[mood];
+    const goal = this.#art.manner.moods[mood];
     const { arm: _arm, breath: _breath, lookX, lookY, ...rest } = goal;
     Object.assign(this.pose, restPose(), rest, { gazeX: lookX, gazeY: lookY }, change);
     for (const [i, arm] of this.pose.arm.entries()) arm.alpha = i === goal.arm ? 1 : 0;

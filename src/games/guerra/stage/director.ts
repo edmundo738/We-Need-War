@@ -1085,7 +1085,11 @@ export class Director {
       const { mood, gesture } = CAST[champion].triumph;
       this.#express(champion, mood, 30);
       stage.puppets[champion].gesture(gesture);
-      this.say(this.playerOf(champion)!, 'champion');
+      const words = this.say(this.playerOf(champion)!, 'champion');
+      // A fala traz a cara dela. A do triunfo volta depois, já no grande plano.
+      stage.timeline.after(words + 0.5, () => {
+        if (!this.#disposed) this.#express(champion, mood, 4);
+      });
     } else {
       for (const id of winners) {
         const guest = this.guests.get(id);
@@ -1269,14 +1273,16 @@ export class Director {
     }
   }
 
-  say(id: PlayerId, cue: Cue, { x = '', chance = 1 }: { x?: string; chance?: number } = {}): void {
-    if (Math.random() > chance) return;
+  /** Devolve quanto tempo a fala fica no ar. */
+  say(id: PlayerId, cue: Cue, { x = '', chance = 1 }: { x?: string; chance?: number } = {}): number {
+    if (Math.random() > chance) return 0;
     const character = this.character(id);
     if (character) return this.speak(character, cue, x);
     const sitter = this.sitter(id);
     if (sitter?.kind === 'guest' && Math.random() < 0.5) {
       this.#bubble(id, this.session.name(id), '#c9b8e0', ['Miau.', 'Nyah!', 'Mrrrau?', 'Prrr...'][Math.floor(Math.random() * 4)]!, 1.3);
     }
+    return 0;
   }
 
   /** Uma das que não estão envolvidas comenta. `x` é a primeira pessoa excluída. */
@@ -1288,15 +1294,15 @@ export class Director {
     if (speaker) this.speak(speaker, cue, about[0] ? this.session.name(about[0]) : '');
   }
 
-  speak(character: CharacterId, cue: Cue, x = ''): void {
+  speak(character: CharacterId, cue: Cue, x = ''): number {
     if (x === 'Tu') x = 'ti';
     const options = LINES[character][cue].filter(([text]) => x !== '' || !text.includes('{x}'));
-    if (options.length === 0) return;
+    if (options.length === 0) return 0;
     const key = `${character}:${cue}`;
     const turn = this.#said.get(key) ?? Math.floor(Math.random() * options.length);
     this.#said.set(key, turn + 1);
     const [text, mood] = options[turn % options.length]!;
-    this.line(character, text.replaceAll('{x}', x), mood);
+    return this.line(character, text.replaceAll('{x}', x), mood);
   }
 
   line(character: CharacterId, text: string, mood: Mood): number {
@@ -1329,7 +1335,10 @@ export class Director {
   /** Comentários soltos no início de uma ronda. */
   #comments(view: PublicView): void {
     for (const { id, arsenalSize, place } of view.players) {
-      if (place === null && arsenalSize > 0 && arsenalSize <= 3 && this.character(id)) return this.say(id, 'low', { chance: 0.35 });
+      if (place === null && arsenalSize > 0 && arsenalSize <= 3 && this.character(id)) {
+        this.say(id, 'low', { chance: 0.35 });
+        return;
+      }
     }
     if (this.seating.audience.length > 0 && Math.random() < 0.08) this.speak(this.seating.audience[0]!, 'watching');
   }

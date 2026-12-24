@@ -224,13 +224,6 @@ export class FacePainter {
       ];
     });
     pen.save();
-    if (this.#rig.browWindows) {
-      pen.beginPath();
-      const window = this.#rig.browWindows[index]!;
-      window.forEach(([x, y], i) => (i ? pen.lineTo(x, y) : pen.moveTo(x, y)));
-      pen.closePath();
-      pen.clip();
-    }
     const samples = 14;
     const spine: Point[] = [];
     for (let i = 0; i <= samples; i++) spine.push(catmull(moved, i / samples));

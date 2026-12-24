@@ -14,16 +14,67 @@ interface Strip {
   readonly down: number;
 }
 
+/** Que conta mexe uma folha da figura. */
+export type Move =
+  | 'curtain' | 'body' | 'head' | 'face' | 'cap' | 'eye' | 'lid' | 'mouth' | 'lip' | 'brow'
+  | 'strand' | 'lock' | 'pendant' | 'sleeve' | 'forearm';
+
+/** Uma folha: que pintura leva, que conta a mexe e em quantos bocados se dobra. */
+export interface PartSpec {
+  readonly name: string;
+  readonly piece: string;
+  readonly move: Move;
+  readonly cols: number;
+  readonly rows: number;
+  /** Pintada ao espelho, do lado direito de quem vê. */
+  readonly mirror?: boolean;
+  /** Profundidade na cabeça: 0 no eixo, 1 à flor da pele, negativa para trás das orelhas. */
+  readonly depth?: number;
+  /** Braço direito de quem vê, e em que pose aparece. */
+  readonly right?: boolean;
+  readonly pose?: 0 | 1 | 2;
+  /** Força do contraluz, nas peças que não a tiram da silhueta. */
+  readonly rim?: number;
+  /** Madeixa à frente da cara, presa à testa. */
+  readonly front?: boolean;
+  /** Ponto de onde pende. */
+  readonly hook?: Point;
+  /** Quanto responde ao balanço dos pendentes. */
+  readonly swing?: number;
+}
+
+type Span = readonly [number, number];
+type Box = readonly [number, number, number, number];
+
 export interface FigureRig {
   readonly canvas: number;
   readonly atlas: Point;
   readonly axis: number;
   /** Altura do tampo na pintura. */
   readonly table: number;
-  readonly pieces: Readonly<Record<string, { readonly uv: readonly [number, number, number, number]; readonly at?: readonly [number, number, number, number] }>>;
-  readonly head: { readonly center: Point; readonly radius: Point; readonly pivot: Point; readonly nose: Point };
-  readonly eye: { readonly upper: Line; readonly lower: Line; readonly iris: Point; readonly radius: number };
+  readonly pieces: Readonly<Record<string, { readonly uv: Box; readonly at?: Box }>>;
+  /** De trás para a frente: é a ordem de desenho. */
+  readonly parts: readonly PartSpec[];
+  /** `neck`: de onde até onde o corpo acompanha a cabeça. */
+  readonly head: { readonly center: Point; readonly radius: Point; readonly pivot: Point; readonly nose: Point; readonly neck: Span };
+  /** `shade`: cor da sombra do cabelo na pele, e quantos pixels cai. */
+  readonly hair: { readonly depth: Span; readonly back: Box; readonly drape: Span; readonly fall: Span; readonly lock?: Span; readonly shade: Box };
+  readonly glow: { readonly curtain: readonly [number, number, number]; readonly cap: Box; readonly body: Box;
+    /** De que distância ao eixo até que distância a manga apanha contraluz. Os outros dois: a partir de que altura isso se afasta, e quanto. */
+    readonly sleeve: readonly [number, number, number?, number?];
+  };
+  readonly eye: {
+    readonly upper: Line;
+    readonly lower: Line;
+    readonly iris: Point;
+    readonly radius: number;
+    /** Quanto a íris anda para o nariz, para fora e para baixo; quanto sobe a pálpebra de baixo; quanto a de cima arregala. */
+    readonly reach: readonly [number, number, number];
+    readonly squint: number;
+    readonly wide: number;
+  };
   readonly mouth: Line;
+  readonly jaw: { readonly gap: number; readonly drop: number; readonly from: Span };
   readonly strips: {
     readonly lash: Strip;
     readonly under: Strip;
@@ -32,8 +83,23 @@ export interface FigureRig {
     readonly lipB: Omit<Strip, 'line'>;
   };
   readonly strands: Readonly<Record<string, { readonly line: Line; readonly width: number }>>;
-  readonly hook: Point;
-  readonly arms: readonly { readonly elbow: Point; readonly rim: Point; readonly wrist: Point }[];
+  readonly arms: readonly ArmRig[];
+}
+
+export interface ArmRig {
+  readonly elbow: Point;
+  readonly rim: Point;
+  readonly wrist: Point;
+  /** Como a mão levantada entra em cena: quanto roda no cotovelo e quanto sobe de dentro da manga. */
+  readonly enter?: Point;
+  /** Quanto a manga acompanha o braço, em que colunas e em que linhas. */
+  readonly pull: readonly [gain: number, x: Span, ...y: Span[]];
+  /** Colunas em que a mão se aproxima de quem vê. */
+  readonly near?: Span;
+  /** Dedos que tamborilam: colunas e linhas. */
+  readonly fingers?: Box;
+  /** Ponto do queixo que a mão segura. */
+  readonly hold?: Point;
 }
 
 /** O estado do corpo num instante. Tudo o que se mexe passa por aqui. */
@@ -123,16 +189,15 @@ const smooth = (a: number, b: number, v: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-export interface Part {
-  readonly name: string;
-  readonly piece: string;
-  readonly mirror: boolean;
+export interface Part extends PartSpec {
   readonly kind: number;
-  readonly cols: number;
-  readonly rows: number;
   readonly start: number;
   readonly count: number;
 }
+
+const KINDS: Partial<Record<Move, number>> = { eye: KIND.eye, mouth: KIND.inside, face: KIND.skin };
+/** As pálpebras são pele: a sombra da franja passa por cima delas sem se partir. */
+const kindOf = ({ move, piece }: PartSpec): number => (piece.startsWith('lid') ? KIND.skin : KINDS[move] ?? KIND.plain);
 
 type Mover = (pose: Pose, part: Part) => void;
 
@@ -162,45 +227,12 @@ export class FigureGeometry {
     this.rig = rig;
     const parts: Part[] = [];
     let start = 0;
-    const add = (name: string, piece: string, cols: number, rows: number, mover: Mover, { mirror = false, kind = KIND.plain as number } = {}) => {
-      const count = (cols + 1) * (rows + 1);
-      parts.push({ name, piece, mirror, kind, cols, rows, start, count });
-      this.#movers.push(mover);
+    for (const spec of rig.parts) {
+      const count = (spec.cols + 1) * (spec.rows + 1);
+      parts.push({ ...spec, kind: kindOf(spec), start, count });
+      this.#movers.push(this.#mover(spec));
       start += count;
-    };
-    const arm = (layer: 'jack' | 'fore' | 'cuff', cols: number, rows: number) => {
-      const move = (pose: number, right = false) => (layer === 'fore' ? this.#forearm(pose, right) : this.#sleeve(pose, right));
-      if (layer === 'jack') add('jackL', 'jack0', cols, rows, move(0));
-      return [0, 1, 2].map((pose) => () => add(`${layer}R${pose}`, `${layer}${pose}`, cols, rows, move(pose, true), { mirror: pose === 0 }));
-    };
-
-    add('curtain', 'curtain', 12, 18, this.#curtain);
-    add('body', 'body', 16, 20, this.#body);
-    for (const draw of arm('jack', 10, 12)) draw();
-    for (const strand of ['braidC', 'braidB']) for (const mirror of [false, true]) add(strand + (mirror ? 'R' : 'L'), strand, 1, 18, this.#strand, { mirror });
-    add('earL', 'earL', 2, 3, this.#head(-0.3));
-    add('earR', 'earR', 2, 3, this.#head(-0.3));
-    add('face', 'face', 16, 22, this.#face, { kind: KIND.skin });
-    for (const side of ['L', 'R']) add(`lid${side}`, `lid${side}`, 6, 5, this.#head(1));
-    for (const side of ['L', 'R']) add(`eye${side}`, 'white', 16, 3, this.#eye, { mirror: side === 'R', kind: KIND.eye });
-    for (const side of ['L', 'R']) add(`under${side}`, `under${side}`, 16, 1, this.#lid, { mirror: side === 'R' });
-    for (const side of ['L', 'R']) add(`lash${side}`, `lash${side}`, 16, 1, this.#lid, { mirror: side === 'R' });
-    add('cave', 'cave', 16, 3, this.#mouth, { kind: KIND.inside });
-    add('lipB', 'lipB', 16, 2, this.#lip);
-    add('lipT', 'lipT', 16, 2, this.#lip);
-    for (const side of ['L', 'R']) add(`brow${side}`, `brow${side}`, 16, 1, this.#brow, { mirror: side === 'R' });
-    for (const mirror of [false, true]) add(mirror ? 'braidAR' : 'braidAL', 'braidA', 1, 18, this.#strand, { mirror });
-    add('cap', 'cap', 12, 8, this.#cap);
-    for (const mirror of [false, true]) add(mirror ? 'earringR' : 'earringL', 'earring', 1, 3, this.#earring, { mirror });
-    const fore = arm('fore', 14, 12);
-    const cuff = arm('cuff', 5, 5);
-    add('foreL', 'fore0', 14, 8, this.#forearm(0));
-    add('cuffL', 'cuff0', 5, 5, this.#sleeve(0));
-    for (let i = 0; i < 3; i++) {
-      fore[i]!();
-      cuff[i]!();
     }
-
     this.parts = parts;
     this.count = start;
     this.position = new Float32Array(start * 3);
@@ -218,11 +250,31 @@ export class FigureGeometry {
     return this.parts.find((part) => part.name === name)!;
   }
 
+  #mover({ move, depth = 0, pose = 0, right = false }: PartSpec): Mover {
+    switch (move) {
+      case 'curtain': return this.#curtain;
+      case 'body': return this.#body;
+      case 'head': return this.#head(depth);
+      case 'face': return this.#face;
+      case 'cap': return this.#cap;
+      case 'eye': return this.#eye;
+      case 'lid': return this.#lid;
+      case 'mouth': return this.#mouth;
+      case 'lip': return this.#lip;
+      case 'brow': return this.#brow;
+      case 'strand': return this.#strand;
+      case 'lock': return this.#lock;
+      case 'pendant': return this.#pendant;
+      case 'sleeve': return this.#sleeve(pose, right);
+      case 'forearm': return this.#forearm(pose, right);
+    }
+  }
+
   // ---------- Repouso ----------
 
   #lay(part: Part, faces: number[]): void {
     const { rig, rest, uv, style } = this;
-    const { cols, rows, start, mirror } = part;
+    const { cols, rows, start, mirror = false } = part;
     const [ux, uy, uw, uh] = rig.pieces[part.piece]!.uv;
     const at = rig.pieces[part.piece]!.at;
     for (let r = 0; r <= rows; r++) {
@@ -277,38 +329,61 @@ export class FigureGeometry {
   /** Normal aproximada e força do contraluz: só as bordas de fora da silhueta apanham luz por trás. */
   #shade(part: Part, i: number, s: number, t: number): void {
     const { rig, rest, style } = this;
+    const { glow, head } = rig;
     const x = rest[i * 2]! - rig.axis;
     const y = rest[i * 2 + 1]!;
-    const [, cy] = rig.head.center;
-    const u = x / rig.head.radius[0];
-    const v = (y - cy) / rig.head.radius[1];
+    const [, cy] = head.center;
+    const u = x / head.radius[0];
+    const v = (y - cy) / head.radius[1];
     let nx = x / 330;
     let ny = clamp((620 - y) / 420, -0.6, 0.7);
     let rim = 0;
-    const { piece } = part;
-    if (piece === 'curtain') {
-      nx = x / 200;
-      ny = clamp((260 - y) / 260, -0.3, 0.8);
-      rim = smooth(0.55, 0.9, Math.max(Math.abs(x) / 185, Math.hypot(x / 150, (y - 250) / 195)));
-    } else if (piece === 'cap') {
-      nx = u * 0.8;
-      ny = -v * 0.9;
-      // Em baixo esta peça esbate-se sobre a de trás: ali não há silhueta, não há contraluz.
-      rim = smooth(0.72, 0.98, Math.hypot(x / 152, (y - 250) / 195)) * smooth(200, 170, y);
-    } else if (piece === 'body') rim = smooth(130, 215, Math.abs(x)) * smooth(690, 640, y);
-    else if (piece.startsWith('jack')) rim = smooth(200, 330, Math.abs(x));
-    else if (piece.startsWith('fore')) {
-      nx = (part.mirror ? 0.5 - s : s - 0.5) * 0.9;
-      ny = 0.5 - t;
-      rim = 0.55;
-    } else if (piece.startsWith('braid')) {
-      nx = x / 230;
-      // A de fora faz a silhueta: o contraluz continua nela, só na borda exterior.
-      if (piece === 'braidC') rim = 0.42 * (1 - s) * smooth(0, 0.06, t);
-    } else if (part.kind === KIND.eye || part.kind === KIND.inside) nx = ny = 0;
-    else {
-      nx = u * 0.85;
-      ny = -v * 0.7;
+    switch (part.move) {
+      case 'curtain': {
+        const [wide, across, tall] = glow.curtain;
+        nx = x / 200;
+        ny = clamp((260 - y) / 260, -0.3, 0.8);
+        rim = smooth(0.55, 0.9, Math.max(Math.abs(x) / wide, Math.hypot(x / across, (y - cy) / tall)));
+        break;
+      }
+      case 'cap': {
+        const [across, tall, from, to] = glow.cap;
+        nx = u * 0.8;
+        ny = -v * 0.9;
+        // Em baixo esta peça esbate-se sobre a de trás: ali não há silhueta, não há contraluz.
+        rim = smooth(0.72, 0.98, Math.hypot(x / across, (y - cy) / tall)) * smooth(from, to, y);
+        break;
+      }
+      case 'body':
+        rim = smooth(glow.body[0], glow.body[1], Math.abs(x)) * smooth(glow.body[2], glow.body[3], y);
+        break;
+      case 'sleeve':
+        // O punho repete a manga por cima do braço e não faz silhueta.
+        if (!part.piece.startsWith('cuff')) {
+          // A borda de dentro, no sovaco, não é silhueta: a luz só começa mais fora à medida que se desce.
+          const [from, to, low = 0, slope = 0] = glow.sleeve;
+          rim = smooth(from, to, Math.abs(x) - Math.max(0, y - low) * slope);
+        }
+        break;
+      case 'forearm':
+        nx = (part.mirror ? 0.5 - s : s - 0.5) * 0.9;
+        ny = 0.5 - t;
+        rim = 0.55;
+        break;
+      case 'strand':
+      case 'lock':
+        nx = x / 230;
+        // Só a borda exterior de quem faz a silhueta apanha luz.
+        rim = (part.rim ?? 0) * (1 - s) * smooth(0, 0.06, t);
+        break;
+      case 'eye':
+      case 'mouth':
+        nx = ny = 0;
+        break;
+      default:
+        nx = u * 0.85;
+        ny = -v * 0.7;
+        rim = part.rim ?? 0;
     }
     style[i * 4] = part.kind;
     style[i * 4 + 1] = Math.max(rim, 0.0001);
@@ -403,21 +478,24 @@ export class FigureGeometry {
   /** Cabelo de trás: em cima segue a cabeça, em baixo quase não. */
   #drape(pose: Pose, x: number, y: number): [dx: number, dy: number] {
     const at = this.#turn(pose, x, y, -0.35);
-    const hold = 1 - 0.72 * smooth(230, 640, y);
+    const [from, to] = this.rig.hair.drape;
+    const hold = 1 - 0.72 * smooth(from, to, y);
     return [(at.x - x) * hold, (at.y - y) * hold];
   }
 
   readonly #curtain: Mover = (pose, part) => {
+    const [from, to] = this.rig.hair.fall;
     this.#each(part, (i, x, y) => {
       const [dx, dy] = this.#drape(pose, x, y);
-      const t = clamp((y - 210) / 480);
+      const t = clamp((y - from) / (to - from));
       this.#put(i, x + dx + pose.curtain * t * t, y + dy, -0.28);
     });
   };
 
   readonly #body: Mover = (pose, part) => {
+    const [low, high] = this.rig.head.neck;
     this.#each(part, (i, x, y) => {
-      const neck = smooth(505, 385, y) * 0.62;
+      const neck = smooth(low, high, y) * 0.62;
       const at = this.#turn(pose, x, y, 0.15);
       this.#put(i, x + (at.x - x) * neck, y + (at.y - y) * neck, 0.02);
     });
@@ -426,38 +504,57 @@ export class FigureGeometry {
   #head(depth: number): Mover {
     return (pose, part) => this.#each(part, (i, x, y) => {
       const at = this.#turn(pose, x, y, depth);
-      this.#put(i, at.x, at.y, 0.1 + this.#bulge(x, y) * 0.28 * Math.max(0, depth));
+      const fx = at.x;
+      const fy = at.y;
+      this.#put(i, fx, fy, 0.1 + this.#bulge(x, y) * 0.28 * Math.max(0, depth));
+      if (part.kind === KIND.skin) this.#shadow(pose, i, x, y, fx, fy);
     });
+  }
+
+  /** Sombra do cabelo na pele: o mesmo ponto, visto na peça do cabelo, com a luz a cair de cima. */
+  #shadow(pose: Pose, i: number, x: number, y: number, fx: number, fy: number): void {
+    const hair = this.#turn(pose, x, y, this.#crown(y));
+    this.extra[i * 4] = x + (fx - hair.x);
+    this.extra[i * 4 + 1] = y + (fy - hair.y) - this.rig.hair.shade[3];
+  }
+
+  /** O cabelo da frente desliza muito junto à testa e quase nada no cimo. */
+  #crown(y: number): number {
+    const [from, to] = this.rig.hair.depth;
+    return 0.12 + 0.86 * smooth(from, to, y);
   }
 
   readonly #cap: Mover = (pose, part) => {
     this.#each(part, (i, x, y) => {
-      const at = this.#turn(pose, x, y, capDepth(y));
-      // As pontas de fora recuam até ao cabelo de trás, onde se prendem.
-      const side = smooth(100, 145, Math.abs(x - this.rig.axis)) * smooth(90, 190, y);
-      this.#put(i, at.x, at.y, 0.13 + this.#bulge(x, y) * 0.28 - 0.38 * side);
+      const at = this.#turn(pose, x, y, this.#crown(y));
+      this.#put(i, at.x, at.y, this.#shell(x, y));
     });
   };
 
+  /** Relevo do cabelo da frente. As pontas de fora recuam até ao cabelo de trás, onde se prendem. */
+  #shell(x: number, y: number): number {
+    const [x0, x1, y0, y1] = this.rig.hair.back;
+    const side = smooth(x0, x1, Math.abs(x - this.rig.axis)) * smooth(y0, y1, y);
+    return 0.13 + this.#bulge(x, y) * 0.28 - 0.38 * side;
+  }
+
   readonly #face: Mover = (pose, part) => {
     const { nose } = this.rig.head;
-    const jaw = pose.open * 13;
+    const { drop, from: [top, low] } = this.rig.jaw;
+    const jaw = pose.open * drop;
     this.#each(part, (i, x, y) => {
       const tip = Math.exp(-(((x - nose[0]) / 24) ** 2 + ((y - nose[1]) / 30) ** 2));
-      const at = this.#turn(pose, x, y + jaw * smooth(352, 402, y), 1 + tip * 0.3);
+      const at = this.#turn(pose, x, y + jaw * smooth(top, low, y), 1 + tip * 0.3);
       const fx = at.x;
       const fy = at.y;
       this.#put(i, fx, fy, 0.1 + this.#bulge(x, y) * 0.28 + tip * 0.05);
-      // Sombra do cabelo na testa: o mesmo ponto, visto na peça do cabelo, com a luz a cair de cima.
-      const hair = this.#turn(pose, x, y, capDepth(y));
-      this.extra[i * 4] = x + (fx - hair.x);
-      this.extra[i * 4 + 1] = y + (fy - hair.y) - 9;
+      this.#shadow(pose, i, x, y, fx, fy);
     });
   };
 
   /** Deslocação da pálpebra de cima e da de baixo no ponto x do olho esquerdo. */
-  #lids(pose: Pose, right: boolean, x: number): [up: number, down: number] {
-    const { upper, lower } = this.rig.eye;
+  #lids(pose: Pose, right: boolean | undefined, x: number): [up: number, down: number] {
+    const { upper, lower, squint, wide } = this.rig.eye;
     const lid = right ? pose.lidR : pose.lidL;
     const x0 = upper[0]![0];
     const x1 = upper[upper.length - 1]![0];
@@ -467,21 +564,21 @@ export class FigureGeometry {
     const arc = Math.sin((Math.PI * k) / (upper.length - 1));
     const top = mix(upper);
     const bottom = mix(lower);
-    const down = -pose.squint * 4.4 * arc;
+    const down = -pose.squint * squint * arc;
     const shut = bottom - top + down;
-    const up = lid < 1 ? shut * (1 - Math.max(0, lid)) : -(lid - 1) * 9 * arc ** 0.8;
+    const up = lid < 1 ? shut * (1 - Math.max(0, lid)) : -(lid - 1) * wide * arc ** 0.8;
     return [Math.min(up, bottom + down - top), down];
   }
 
   /** O branco e a íris vivem dentro da abertura das pálpebras: não há máscara, a própria malha corta. */
   readonly #eye: Mover = (pose, part) => {
     const { rig } = this;
-    const { upper, lower, iris, radius } = rig.eye;
+    const { upper, lower, iris, radius, reach } = rig.eye;
     const flip = part.mirror ? -1 : 1;
     // O olho de dentro anda menos: a íris não se esconde no canto do nariz.
     const inward = pose.gazeX * flip > 0;
-    const px = iris[0] + pose.gazeX * flip * (inward ? 8.5 : 10.5);
-    const py = iris[1] + pose.gazeY * 5;
+    const px = iris[0] + pose.gazeX * flip * (inward ? reach[0] : reach[1]);
+    const py = iris[1] + pose.gazeY * reach[2];
     const r = radius * pose.iris;
     const row = part.cols + 1;
     for (let c = 0; c <= part.cols; c++) {
@@ -539,7 +636,7 @@ export class FigureGeometry {
     const smile = (pose.cornerL + pose.cornerR) / 2;
     const belly = (1 - s * s) ** 0.75;
     const base = y - corner + smile * 0.22 * (1 - s * s);
-    const gap = pose.open * 25 * belly;
+    const gap = pose.open * this.rig.jaw.gap * belly;
     return [axis + (x - axis) * (1 + pose.wide * 0.2 + smile * 0.008) + (pose.cornerR - pose.cornerL) * 0.35, base - gap * 0.2, base + gap * 0.8];
   }
 
@@ -578,8 +675,8 @@ export class FigureGeometry {
     const flip = part.mirror ? -1 : 1;
     const [rx, ry] = line[0]!;
     const x0 = part.mirror ? 2 * rig.axis - rx : rx;
-    const front = part.piece === 'braidA';
-    const at = this.#turn(pose, x0, ry, capDepth(ry));
+    const front = part.front === true;
+    const at = this.#turn(pose, x0, ry, this.#crown(ry));
     const dx = at.x - x0;
     const dy = at.y - ry;
     const n = part.rows;
@@ -611,16 +708,37 @@ export class FigureGeometry {
     }
   };
 
-  readonly #earring: Mover = (pose, part) => {
-    const { hook, axis } = this.rig;
+  /**
+   * Madeixa lisa e larga, pintada no sítio: em cima é a mesma folha do cabelo da frente, em baixo pousa no peito.
+   * As colunas de dentro andam com a cara e as de fora ficam: é a madeixa que tapa a orelha quando a cabeça vira.
+   */
+  readonly #lock: Mover = (pose, part) => {
+    const [root, tip] = this.rig.hair.lock!;
+    this.#each(part, (i, x, y) => {
+      const ry = Math.min(y, root);
+      const at = this.#turn(pose, x, ry, this.#crown(ry));
+      const s = clamp((y - root) / (tip - root));
+      const hold = 1 - 0.74 * smooth(0, 0.7, s);
+      const swing = pose.tip * s * s + pose.whip * Math.sin(Math.PI * s) * smooth(0, 0.3, s);
+      // Nasce encostada à capa do cabelo e só passa para a frente dos ombros depois da têmpora.
+      const z = this.#shell(x, y);
+      this.#put(i, x + (at.x - x) * hold + swing, y + (at.y - ry) * hold, z + (0.3 - 0.1 * s - z) * smooth(root - 230, root + 30, y));
+    });
+  };
+
+  /** Brincos e borlas: pendem de um ponto da cabeça e rodam à volta dele. */
+  readonly #pendant: Mover = (pose, part) => {
+    const { axis } = this.rig;
+    const hook = part.hook!;
     const hx = part.mirror ? 2 * axis - hook[0] : hook[0];
     const at = this.#turn(pose, hx, hook[1], 0.1);
     const x0 = at.x;
     const y0 = at.y;
-    const c = Math.cos(pose.earring);
-    const s = Math.sin(pose.earring);
-    // Virada a cabeça, o brinco mostra-se mais de perfil do lado que se afasta.
-    const thin = 1 - 0.22 * Math.max(0, pose.yaw * (part.mirror ? 1 : -1));
+    const angle = pose.earring * (part.swing ?? 1);
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    // Virada a cabeça, o pendente mostra-se mais de perfil do lado que se afasta.
+    const thin = 1 - 0.22 * Math.max(0, pose.yaw * (hx > axis ? 1 : -1));
     this.#each(part, (i, x, y) => {
       const dx = (x - hx) * thin;
       const dy = y - hook[1];
@@ -634,7 +752,7 @@ export class FigureGeometry {
   #sleeve(which: number, right = false): Mover {
     return (pose, part) => {
       const { axis, arms } = this.rig;
-      const { elbow } = arms[which]!;
+      const { elbow, pull: [gain, across, ...down] } = arms[which]!;
       const state = pose.arm[which]!;
       const mirror = right && which === 0;
       const alpha = right ? state.alpha : 1;
@@ -643,9 +761,8 @@ export class FigureGeometry {
       const angle = right ? (which === 0 ? pose.liftR : state.angle) : pose.liftL;
       this.#each(part, (i, x, y) => {
         const lx = mirror ? 2 * axis - x : x;
-        const pull = which === 0
-          ? 0.4 * smooth(270, 190, lx) * smooth(690, 860, y)
-          : 0.35 * smooth(700, 760, x) * smooth(900, 760, y) * smooth(640, 690, y);
+        let pull = gain * smooth(across[0], across[1], lx);
+        for (const [from, to] of down) pull *= smooth(from, to, y);
         const [rx, ry] = spin(lx, y, elbow, -angle * pull);
         this.#put(i, mirror ? 2 * axis - rx : rx, ry, 0.1, alpha);
       });
@@ -655,7 +772,7 @@ export class FigureGeometry {
   #forearm(which: number, right = false): Mover {
     return (pose, part) => {
       const { axis, arms, head } = this.rig;
-      const { elbow, rim, wrist } = arms[which]!;
+      const { elbow, rim, wrist, near, fingers, hold } = arms[which]!;
       const state = pose.arm[which]!;
       const mirror = right && which === 0;
       const alpha = right ? state.alpha : 1;
@@ -663,9 +780,9 @@ export class FigureGeometry {
       this.#hidden.delete(part);
       const angle = right ? (which === 0 ? pose.liftR : state.angle) : pose.liftL;
       // Punho no queixo: a mão acompanha a cabeça, o cotovelo fica na mesa.
-      const chin = which === 1 ? this.#turn(pose, 560, 400, 0.75) : null;
-      const cx = chin ? chin.x - 560 : 0;
-      const cy = chin ? chin.y - 400 : 0;
+      const chin = hold ? this.#turn(pose, hold[0], hold[1], 0.75) : null;
+      const cx = chin ? chin.x - hold![0] : 0;
+      const cy = chin ? chin.y - hold![1] : 0;
       this.#each(part, (i, x, y) => {
         const lx = mirror ? 2 * axis - x : x;
         if (which === 0) {
@@ -674,11 +791,11 @@ export class FigureGeometry {
           const hand = smooth(wrist[0] - 14, wrist[0] + 50, lx);
           const [wx, wy] = spin(wrist[0], wrist[1], elbow, -angle);
           [rx, ry] = spin(rx, ry, [wx, wy], angle * 0.55 * hand);
-          if (pose.tap > 0) {
-            const finger = smooth(395, 470, lx) * smooth(905, 940, y);
+          if (pose.tap > 0 && fingers) {
+            const finger = smooth(fingers[0], fingers[1], lx) * smooth(fingers[2], fingers[3], y);
             ry -= pose.tap * finger * 11 * Math.max(0, Math.sin(pose.beat - (y - 930) * 0.055));
           }
-          this.#put(i, mirror ? 2 * axis - rx : rx, ry, 0.26 + 0.16 * smooth(180, 460, lx), alpha);
+          this.#put(i, mirror ? 2 * axis - rx : rx, ry, 0.26 + 0.16 * smooth(near![0], near![1], lx), alpha);
           return;
         }
         const [rx, ry] = spin(x, y, rim, -angle);
@@ -690,9 +807,6 @@ export class FigureGeometry {
     };
   }
 }
-
-/** O cabelo da frente desliza muito junto à testa e quase nada no cimo. */
-const capDepth = (y: number): number => 0.12 + 0.86 * smooth(70, 200, y);
 
 function spin(x: number, y: number, [px, py]: Point, angle: number): [number, number] {
   // Um braço pousado não roda: quase todos os quadros passam por aqui.

@@ -22,8 +22,6 @@ export interface FaceRig {
   readonly brows: readonly [readonly Point[], readonly Point[]];
   /** Espessura da sobrancelha: junto ao nariz e a meio. */
   readonly browWeight: readonly [number, number];
-  /** Zonas em que há pele à vista entre a franja. Sem isto, a sobrancelha vê-se inteira. */
-  readonly browWindows?: readonly (readonly Point[])[];
   readonly mouth: {
     readonly center: Point;
     readonly half: number;
@@ -68,26 +66,6 @@ export const RIGS: Record<PaintedId, FaceRig> = {
     colors: {
       lash: '#0b0710', white: '#f6e6f2', shade: '#8f79b8', iris: ['#10254f', '#3f83c4', '#9fd6f5'],
       brow: '#5e2a26', lip: ['#c23a5a', '#df5072', '#3a0a1c', '#ffe3ea'], blush: '#e2384f',
-    },
-  },
-  nami: {
-    box: [398, 208, 236, 212],
-    eyes: eyes(516, {
-      inner: [486, 299], outer: [429, 287], wing: [404, 279], iris: [457, 292], radius: 16, up: 13, down: 8,
-    }),
-    brows: (() => {
-      const left: Point[] = [[487, 261], [466, 253], [446, 250], [424, 253]];
-      return [left, mirror(left, 516)] as const;
-    })(),
-    browWeight: [6, 6],
-    browWindows: (() => {
-      const left: Point[] = [[467, 222], [474, 240], [480, 262], [486, 276], [434, 274], [448, 254]];
-      return [left, mirror(left, 516)];
-    })(),
-    mouth: { center: [516, 382], half: 25, upper: 10, lower: 15, smile: -0.05 },
-    colors: {
-      lash: '#0b0509', white: '#f6e9ea', shade: '#8c6f92', iris: ['#2b0a18', '#a51f35', '#ee5a63'],
-      brow: '#1c0f14', lip: ['#c4536a', '#dd7486', '#3d0a1c', '#ffe9ec'], blush: '#e4485c',
     },
   },
 };

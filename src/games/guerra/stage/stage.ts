@@ -1,18 +1,18 @@
 import * as THREE from 'three';
 import backUrl from '../art/card-back.webp';
-import namiRig from '../art/nami-rig.png';
-import namiSkin from '../art/nami.webp';
+import namiAtlas from '../art/nami/atlas.webp';
+import namiRig from '../art/nami/rig.json';
 import starRig from '../art/star-rig.png';
 import starSkin from '../art/star.webp';
 import zuleikaAtlas from '../art/zuleika/atlas.webp';
 import zuleikaRig from '../art/zuleika/rig.json';
-import { ZULEIKA_MOODS } from '../cast/acting.ts';
-import { CHARACTERS, type CharacterId, type Mood, type PaintedId } from '../cast/characters.ts';
+import { NAMI_MANNER, ZULEIKA_MANNER, type Manner } from '../cast/acting.ts';
+import { CHARACTERS, isPainted, type CharacterId, type LayeredId, type Mood, type PaintedId } from '../cast/characters.ts';
 import type { Actor, Crop } from './actor.ts';
 import { CameraRig } from './camera.ts';
 import { CardLibrary, CardToken } from './cards.ts';
 import { Darkroom } from './darkroom.ts';
-import { Figure } from './figure/figure.ts';
+import { Figure, type FigureArt } from './figure/figure.ts';
 import type { FigureRig } from './figure/geometry.ts';
 import { Effects } from './fx.ts';
 import type { Guest } from './guest.ts';
@@ -24,14 +24,19 @@ import { Room } from './room.ts';
 import { Tabletop } from './tabletop.ts';
 import { THEMES, type Theme, type ThemeId } from './themes.ts';
 
-const PAINTED: readonly PaintedId[] = ['nami', 'star'];
-const SKINS: Readonly<Record<PaintedId, readonly [string, string]>> = { star: [starSkin, starRig], nami: [namiSkin, namiRig] };
+/** Figuras em camadas: a folha das peças, as medidas e a maneira de ser. */
+const LAYERED: Readonly<Record<LayeredId, { readonly atlas: string; readonly rig: FigureRig; readonly manner: Manner }>> = {
+  zuleika: { atlas: zuleikaAtlas, rig: zuleikaRig as unknown as FigureRig, manner: ZULEIKA_MANNER },
+  nami: { atlas: namiAtlas, rig: namiRig as unknown as FigureRig, manner: NAMI_MANNER },
+};
+/** Figuras de uma pintura só. */
+const SKINS: Readonly<Record<PaintedId, readonly [string, string]>> = { star: [starSkin, starRig] };
 
 export interface StageArt {
   readonly back: HTMLImageElement;
-  readonly skins: Readonly<Record<PaintedId, HTMLImageElement>>;
+  /** Uma imagem por personagem: a folha das peças, ou a pintura inteira. */
+  readonly skins: Readonly<Record<CharacterId, HTMLImageElement>>;
   readonly rigs: Readonly<Record<PaintedId, HTMLImageElement>>;
-  readonly atlas: HTMLImageElement;
 }
 
 async function image(url: string): Promise<HTMLImageElement> {
@@ -50,7 +55,9 @@ export function loadArt(onProgress: (done: number) => void = () => {}): Promise<
   const report = (value: number) => watching.forEach((notify) => notify(value));
   art ??= (async () => {
     let done = 0;
-    const total = 7;
+    const skins = CHARACTERS.map((id) => (isPainted(id) ? SKINS[id][0] : LAYERED[id].atlas));
+    const painted = CHARACTERS.filter(isPainted);
+    const total = 2 + skins.length + painted.length;
     const step = <T>(value: T): T => {
       report(++done / total);
       return value;
@@ -59,17 +66,13 @@ export function loadArt(onProgress: (done: number) => void = () => {}): Promise<
       document.fonts.load('900 100px Cinzel', 'A7KQJ'),
       document.fonts.load('400 100px "Permanent Marker"', 'VS+8'),
     ]).then(step);
-    const [back, atlas, ...rest] = await Promise.all([
-      image(backUrl).then(step),
-      image(zuleikaAtlas).then(step),
-      ...PAINTED.flatMap((id) => SKINS[id].map((url) => image(url).then(step))),
-    ]);
+    const [back, ...rest] = await Promise.all([backUrl, ...skins, ...painted.map((id) => SKINS[id][1])].map((url) => image(url).then(step)));
     await fonts;
     report(1);
     watching.clear();
-    const pick = (offset: number) =>
-      Object.fromEntries(PAINTED.map((id, i) => [id, rest[i * 2 + offset]!])) as Record<PaintedId, HTMLImageElement>;
-    return { back: back!, atlas: atlas!, skins: pick(0), rigs: pick(1) };
+    const pick = <Id extends CharacterId>(ids: readonly Id[], from: number) =>
+      Object.fromEntries(ids.map((id, i) => [id, rest[from + i]!])) as Record<Id, HTMLImageElement>;
+    return { back: back!, skins: pick(CHARACTERS, 0), rigs: pick(painted, skins.length) };
   })().catch((error: unknown) => {
     // Falhou a rede: a próxima tentativa começa do zero.
     art = null;
@@ -140,18 +143,23 @@ export class Stage {
       map.needsUpdate = true;
       return map;
     };
-    const atlas = texture(loaded.atlas);
-    atlas.flipY = false;
-    const layered = { atlas, rig: zuleikaRig as unknown as FigureRig, moods: ZULEIKA_MOODS };
-    const painted = Object.fromEntries(
-      PAINTED.map((id) => [id, new Puppet(id, { skin: texture(loaded.skins[id]), rig: loaded.rigs[id] })]),
-    ) as unknown as Record<PaintedId, Puppet>;
-    this.puppets = { zuleika: new Figure('zuleika', layered), ...painted };
+    const figures = new Map<CharacterId, FigureArt>();
+    for (const id of CHARACTERS) {
+      if (isPainted(id)) continue;
+      const { rig, manner } = LAYERED[id];
+      const atlas = texture(loaded.skins[id]);
+      atlas.flipY = false;
+      figures.set(id, { atlas, rig, manner });
+    }
+    this.puppets = Object.fromEntries(CHARACTERS.map((id) => [
+      id, isPainted(id) ? new Puppet(id, { skin: texture(loaded.skins[id]), rig: loaded.rigs[id] }) : new Figure(id, figures.get(id)!),
+    ])) as unknown as Record<CharacterId, Actor>;
     const bust = (who: CharacterId, mood: Mood) => {
-      if (who !== 'zuleika') return painted[who].still(mood);
-      const model = new Figure(who, layered);
+      const actor = this.puppets[who];
+      if (actor instanceof Puppet) return actor.still(mood);
+      const model = new Figure(who, figures.get(who)!);
       model.freeze(mood);
-      const still = this.#darkroom.still(model, [512, 512, 1024], 640);
+      const still = this.#darkroom.still(model, actor.frames.bust, 640);
       model.dispose();
       return still;
     };

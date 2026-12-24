@@ -1,7 +1,7 @@
-"""Verifica o recorte da Zuleika: transparência, margens, verde esquecido, tinta escondida e alinhamento com o mestre.
+"""Verifica o recorte de uma personagem: transparência, margens, verde esquecido, tinta escondida e alinhamento com o mestre.
 
-    python scripts/rig-zuleika.py --qa /tmp/qa
-    python scripts/qa-zuleika.py /tmp/qa [repouso.png] [folha.webp]
+    python scripts/rig-nami.py --qa /tmp/qa
+    python scripts/qa-figura.py nami /tmp/qa [repouso.png] [folha.webp]
 
 `repouso.png` é a figura desenhada pelo motor, parada e com luz branca, para comparar com a pintura de onde saiu.
 Sai com erro se alguma peça tiver de ser refeita.
@@ -12,15 +12,15 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ART = f'{ROOT}/src/games/guerra/art/zuleika'
 FONT = f'{ROOT}/node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-700-normal.woff'
-qa, *rest = sys.argv[1:]
+who, qa, *rest = sys.argv[1:]
+ART = f'{ROOT}/src/games/guerra/art/{who}'
 layers = dict(np.load(f'{qa}/camadas.npz'))
 rig = json.load(open(f'{ART}/rig.json'))
 atlas = np.array(Image.open(f'{ART}/atlas.webp').convert('RGBA')).astype(np.int32)
-master = cv2.cvtColor(cv2.imread(f'{ROOT}/docs/arte/fonte/zuleika/mestre.webp'), cv2.COLOR_BGR2RGB).astype(np.int32)
+master = cv2.cvtColor(cv2.imread(f'{ROOT}/docs/arte/fonte/{who}/mestre.webp'), cv2.COLOR_BGR2RGB).astype(np.int32)
 # De trás para a frente, na pose de repouso.
-ORDER = ['curtain', 'body', 'earL', 'earR', 'jack0', 'fore0', 'cuff0', 'face', 'lidL', 'lidR', 'cap', 'earring']
+STACK = [(p['piece'], p.get('mirror', False)) for p in rig['parts'] if p.get('pose', 0) == 0 and p['piece'] in layers]
 rows, bad = [], 0
 
 for name, piece in rig['pieces'].items():
@@ -40,13 +40,10 @@ for name, piece in rig['pieces'].items():
         cutoff = {'esq.': int((full[:, 0] > 40).sum()), 'dir.': int((full[:, -1] > 40).sum()), 'cima': int((full[0] > 40).sum())}
     solid = a > 200
     hidden = None
-    if name in ORDER and name in layers:
+    if (name, False) in STACK:
         above = np.zeros((1024, 1024), bool)
-        for other in ORDER[ORDER.index(name) + 1:]:
-            if other in layers:
-                above |= layers[other][..., 3] > 200
-                if other in ('jack0', 'fore0', 'cuff0', 'earring'):
-                    above |= layers[other][:, ::-1, 3] > 200
+        for other, mirror in STACK[STACK.index((name, False)) + 1:]:
+            above |= (layers[other][:, ::-1, 3] if mirror else layers[other][..., 3]) > 200
         own = layers[name][..., 3] > 200
         hidden = (own & above).sum() / max(1, own.sum())
     # O disco do olho e o interior da boca enchem a peça toda: quem os corta é a malha.
@@ -94,7 +91,7 @@ if len(rest) > 1:
     m = ImageDraw.Draw(marks)
     H_, axis = rig['head'], rig['axis']
     m.ellipse([H_['center'][0] - H_['radius'][0], H_['center'][1] - H_['radius'][1], H_['center'][0] + H_['radius'][0], H_['center'][1] + H_['radius'][1]], outline=(0, 90, 255), width=3)
-    dots = [H_['pivot'], H_['nose'], rig['hook'], rig['eye']['iris'], *rig['eye']['upper'][::4], *rig['eye']['lower'][::4], *rig['mouth'][::4], *(rig['arms'][0][k] for k in ('elbow', 'rim', 'wrist'))]
+    dots = [H_['pivot'], H_['nose'], *(p['hook'] for p in rig['parts'] if 'hook' in p and not p.get('mirror')), rig['eye']['iris'], *rig['eye']['upper'][::4], *rig['eye']['lower'][::4], *rig['mouth'][::4], *(rig['arms'][0][k] for k in ('elbow', 'rim', 'wrist'))]
     for px, py in dots:
         for qx in (px, 2 * axis - px):
             m.ellipse([qx - 5, py - 5, qx + 5, py + 5], fill=(255, 0, 200))

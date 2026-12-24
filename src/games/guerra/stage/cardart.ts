@@ -28,8 +28,8 @@ export const SUIT_STYLE: Readonly<Record<Suit, SuitStyle>> = {
 /** Quem empresta a cara a cada figura, e com que disposição em cada família. */
 const COURT: Readonly<Record<'J' | 'Q' | 'K', { who: CharacterId; moods: Readonly<Record<Suit, Mood>> }>> = {
   J: { who: 'star', moods: { hearts: 'flirt', diamonds: 'proud', clubs: 'laugh', spades: 'angry' } },
-  Q: { who: 'nami', moods: { hearts: 'flirt', diamonds: 'smug', clubs: 'laugh', spades: 'bored' } },
-  K: { who: 'zuleika', moods: { hearts: 'flirt', diamonds: 'proud', clubs: 'laugh', spades: 'smug' } },
+  Q: { who: 'nami', moods: { hearts: 'flirt', diamonds: 'angry', clubs: 'laugh', spades: 'bored' } },
+  K: { who: 'zuleika', moods: { hearts: 'smug', diamonds: 'proud', clubs: 'laugh', spades: 'angry' } },
 };
 
 export interface CardPaintings {
@@ -468,14 +468,16 @@ function paintCourt(pen: Pen, rank: 'J' | 'Q' | 'K', suit: Suit, art: CardPainti
     }
     pen.restore();
     const scale = 0.47;
-    const ox = W / 2 + 14 - 514 * scale;
+    // A Nami chega-se à direita: a perna do Q tapava-lhe a flor.
+    const cx = W / 2 + (rank === 'Q' ? 42 : 14);
+    const ox = cx - 514 * scale;
     const oy = rank === 'K' ? 52 : 34;
     pen.shadowColor = 'rgba(10,4,18,.8)';
     pen.shadowBlur = 16;
     pen.drawImage(bust, ox, oy, 1024 * scale, 1024 * scale);
     pen.shadowBlur = 0;
-    if (rank === 'K') crown(pen, W / 2 + 14, oy + 26, 44);
-    if (rank === 'Q') crown(pen, W / 2 + 14, oy + 40, 26);
+    if (rank === 'K') crown(pen, cx, oy + 26, 44);
+    if (rank === 'Q') crown(pen, cx, oy + 40, 26);
     pen.restore();
   };
   half(false);

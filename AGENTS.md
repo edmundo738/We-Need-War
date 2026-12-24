@@ -31,20 +31,24 @@ percebe pelo código.
 - Referências do dono em `docs/arte/referencias/`. O menu deve ficar muito próximo de `menu.webp`.
 - Paleta: preto-ameixa `#17101F`, carmesim `#E52B50`, dourado `#E8B85C`, roxo néon `#8538C8`, marfim `#F4E9DA`.
 - As três são adultas: **Zuleika Zulu Zimbo** (Angola, estratega e sarcástica), **Star White Bloom** (EUA, caótica e
-  extrovertida; o nome verdadeiro é Frank), **Nami Senji** (Japão, calma e provocadora; nunca "Hinami"). Mantém
+  extrovertida; o nome verdadeiro é Frank), **Nami Senji** (Japão, observadora, fria e calculista; nunca "Hinami"). Mantém
   expressões e falas fiéis ao feitio de cada uma.
 - O texto dirigido ao jogador é neutro no género.
 
 ## Personagens: onde estamos
 
-- **Zuleika** está refeita em camadas e à espera da validação do dono. Ficha e limites em `docs/arte/zuleika/`.
-- **Star e Nami** ainda são as pinturas antigas. Só se começam depois de a Zuleika estar validada, uma de cada vez, com
-  arte própria. Não se recolore a Zuleika.
-- Para refazer peças: `scripts/rig-zuleika.py --qa pasta` e depois `scripts/qa-zuleika.py pasta`, que sai com erro se
-  alguma tiver de ser repintada. As expressões estão em `cast/acting.ts`.
+- **Zuleika e Nami** estão refeitas em camadas e à espera da validação do dono. Fichas e limites em `docs/arte/zuleika/`
+  e `docs/arte/nami/`.
+- **Star** ainda é a pintura antiga. É a próxima, com arte própria e feitio próprio. Não se recolore nenhuma das outras.
+- Para refazer peças: `scripts/rig-<nome>.py --qa pasta` e depois `scripts/qa-figura.py <nome> pasta`, que sai com erro
+  se alguma tiver de ser repintada. O que é comum está em `scripts/figura.py`. As expressões e o feitio (`Manner`) estão
+  em `cast/acting.ts`.
+- `stage/figure/` não conhece nenhuma personagem: tudo o que é de uma vem do `rig.json` e do `Manner`. Se mexeres lá,
+  confirma as duas.
 - `geometry.ts` corre em cada quadro. O tronco calcula-se uma vez por quadro numa coluna e a linha da boca fica
   guardada: não voltes a calculá-los por vértice.
-- As mãos trocam de pose com um corte escondido por um piscar de olhos. Uma transição gradual mostra dois braços.
+- As mãos trocam de pose com um corte: a Zuleika esconde-o num piscar de olhos, a Nami entra já a rodar pelo cotovelo.
+  Uma transição gradual mostra dois braços.
 
 ## Em aberto
 

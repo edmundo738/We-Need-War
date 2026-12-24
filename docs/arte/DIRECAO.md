@@ -25,13 +25,13 @@ método deles vem do repositório público.
 | Silhueta | Triângulo largo, parado: tranças e casaco | Torta, a sair do sítio | Estreita, vertical, com vazio à volta |
 | Mexe-se | Pouco. Uma sobrancelha, um grau de cabeça | Depressa e aos solavancos | Quase nada, e só depois de uma pausa |
 | Olha | De frente, até o outro desviar | Para todo o lado | De lado, ou para as tuas mãos |
-| Ganha | Satisfação controlada | Barulho | Um sorriso que quase não se vê |
-| Perde | Engole e baixa os olhos | Exagera | Continua a contar |
+| Ganha | Satisfação controlada | Barulho | Mostra a mão aberta, como quem mostra uma conta certa |
+| Perde | Engole e baixa os olhos | Exagera | Baixa os olhos e não procura ninguém |
 | Nome no ecrã | Capitais romanas | Pincel, torto | Minúsculas finas, espaçadas |
 
 O nome verdadeiro da Star é Frank. No jogo aparece como Star.
 
-A coluna da Zuleika está feita. As da Star e da Nami são o ponto de partida para as fichas delas, por validar.
+As colunas da Zuleika e da Nami estão feitas, por validar. A da Star é o ponto de partida para a ficha dela.
 
 ## Regras de desenho
 
@@ -40,7 +40,8 @@ A coluna da Zuleika está feita. As da Star e da Nami são o ponto de partida pa
 - **Luz:** a tinta é neutra. A cor da luz vem da sala, no motor, e o contraluz também.
 - **Brilho:** só em metal e em carta especial. Um halo tem de querer dizer alguma coisa.
 - **Roupa:** cada uma tem a sua lógica. O centro do peito não leva decote, joia nem logótipo.
-- **Cultura:** origem não é fantasia. Nada de mapas, bandeiras, coroas ou flores como rótulo.
+- **Cultura:** origem não é fantasia. Nada de mapas, bandeiras ou coroas como rótulo. A flor da Nami fica porque está em todas as
+  referências dela, mas é uma só.
 
 ## Câmara
 
@@ -59,15 +60,15 @@ A coluna da Zuleika está feita. As da Star e da Nami são o ponto de partida pa
 | Decisão | Porquê |
 | --- | --- |
 | Motor próprio em camadas, dentro do three.js que já existia | O da Code Frames é uma aplicação à parte. Dois contextos WebGL custavam mais e separavam a personagem da mesa. Não se copiou código deles; as medidas públicas serviram de guia. |
-| `Actor`: o jogo não sabe como a personagem está feita | A Zuleika tem camadas, a Star e a Nami ainda são pinturas. Trocam-se uma a uma. |
+| `Actor`: o jogo não sabe como a personagem está feita | A Zuleika e a Nami têm camadas, a Star ainda é uma pintura. Trocam-se uma a uma. |
 | Olhos e boca recortados pela própria malha | Dispensa máscaras e mais passagens de desenho. |
-| Mãos: três poses pintadas, trocadas dentro de um piscar de olhos | Dobrar um cotovelo pintado abre buracos. A troca escondida não. |
+| Mãos: três poses pintadas, trocadas de uma vez | Dobrar um cotovelo pintado abre buracos; trocar a pintura não. A Zuleika esconde a troca num piscar de olhos; a Nami, que quase não pisca, entra com o braço já a rodar. |
+| Um só motor, com o feitio (`Manner`) à parte | A mesma malha serve às duas; o tempo do olhar, do piscar e das mãos é de cada uma. Sem isto a Nami seria a Zuleika com outra cara. |
 | "Rivais" é a própria sala, com a câmara a ir ter com cada uma | Uma galeria punha-as em montra. |
 
 ## Em aberto
 
-1. **Validar a Zuleika.** Só depois se começa a Star.
-2. Idade da Star e da Nami: as imagens dizem 19 a 22 para a Star e 20 a 23, ou 20 a 25, para a Nami. Está 19 a 22 e
-   20 a 23 nos dados, e não aparece no jogo.
-3. Boné da Star preto ou vermelho, cabelo liso ou encaracolado; cabelo da Nami preso ou solto.
+1. **Validar a Zuleika e a Nami.** O dono pediu a Nami a seguir à Zuleika; a Star vem depois.
+2. Idade da Star: as imagens dizem 19 a 22. É o que está nos dados, e não aparece no jogo.
+3. Boné da Star preto ou vermelho, cabelo liso ou encaracolado.
 4. Fundo da sala "cidade" em pintura, como as outras três.
