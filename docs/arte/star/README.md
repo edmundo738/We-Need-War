@@ -1,0 +1,97 @@
+# Star White Bloom
+
+Americana, 19 a 22 anos. Impulsiva, criativa, competitiva. "Haha! Vais perder, darling. Certo?"
+
+**Estado:** arte, esqueleto e integração no jogo feitos e verificados. Falta a validação do dono do projeto.
+
+Star é o nome por que todos a tratam. O nome verdadeiro é **Frank**, e no jogo aparece sempre como Star.
+
+A Star foi a última das três a deixar de ser uma pintura só. Até aqui era um desenho de corpo inteiro com a cara
+pintada por cima, aos saltos, e sem expressões — o oposto do que ela é. Agora tem o mesmo motor das outras duas:
+camadas, três poses de braço, pálpebras que fecham, boca que abre e doze caras.
+
+## Matriz de consistência
+
+Fontes: a pintura antiga do jogo (`art/star.webp`, agora retirada), a maquete do menu, o quadro da mesa e o cartaz
+(`docs/arte/referencias/2026-12/`).
+
+| | Em todas ou quase todas | Contradição | Solução |
+| --- | --- | --- | --- |
+| Cabelo | Loiro, aos caracóis, pelo ombro | Liso e apanhado em duas fichas | Caracóis: é o que faz a silhueta dela. Ondas soltas a bater nos ombros |
+| Boné | De beisebol, virado para trás | Navy na pintura antiga; vermelho na maquete; preto no cartaz | **Navy.** É o que está no jogo e nas cartas há meses, e o vermelho já é da Zuleika. O boné é uma peça só: trocar a cor é um passo |
+| Estrela no boné | Branca, de cinco pontas | Uma ou duas; ao lado ou à frente | Uma, branca, do lado de quem vê |
+| Top | Tem uma estrela ao peito | **Preto com estrela branca** nas referências; branco com estrela navy na pintura antiga | Branco com estrela navy: numa sala escura um top preto desaparece, e ela é a única das três que traz branco |
+| Casaco | Universitário, aberto, com estrelas nas mangas | Preto e vermelho no cartaz; branco e cinza na mesa | Navy com forro claro e estrelas brancas. Fechado até ao peito: fica o decote redondo, não a pele |
+| Gargantilha | Preta, com estrelas douradas e um pingente | Estrela pendurada, ou só a fita | Fita preta com estrelas pequenas e uma estrela dourada pendurada |
+| Brincos | Aros grandes | Dourados na pintura antiga; ausentes noutras | Aros dourados, pintados na folha da cara. Já lá estavam; só voltaram ao sítio |
+| Olhos | Grandes, azuis, muito abertos | — | Azuis, de céu, com a pálpebra alta. É a cara mais aberta das três |
+| Sardas | — | Só na pintura antiga | Ficam: travessia do nariz e das maçãs. **Proposto por nós** |
+| Idade | 19 a 22 | 19 a 22 em três sítios | 19 a 22 nos dados. Não aparece no jogo |
+| Altura do corpo | — | Não há duas imagens com a mesma | Não se resolve com uma pintura: a proporção vem do enquadramento, e ela é a que se inclina mais sobre a mesa |
+
+- **Confirmado pelas referências:** boné para trás com estrela, cabelo loiro aos caracóis, aros, gargantilha com
+  estrela, casaco universitário com estrelas, top com estrela, mãos na mesa.
+- **Proposto por nós, por validar:** sardas, aros dourados em vez de prateados, punhos listrados brancos, calções
+  de ganga em vez de calças de fato de treino.
+- **Contradição assumida:** as referências querem-na de top preto e boné vermelho; ficámos no navy e no branco da
+  pintura que já estava no jogo. Se o dono preferir a versão do cartaz, muda-se a cor do boné e do top — são duas
+  peças, não uma arte nova.
+
+## Em que é diferente das outras duas
+
+Usa o mesmo motor, mas não a mesma representação. Os números estão em `STAR_MANNER` e as caras em `STAR`
+(`cast/acting.ts`).
+
+| | Zuleika | Nami | Star |
+| --- | --- | --- | --- |
+| Olhar | A cabeça segue os olhos quase logo | Os olhos vão; a cabeça só muito depois | A cabeça e os olhos saltam ao mesmo tempo, e depressa |
+| Piscar | Normal, e pisca ao mudar de humor | Lento e raro, de 4,5 em 4,5 s ou mais | Rápido e frequente: 0,16 s, de 2 em 2 s |
+| Boca | Abre, ri, mostra os dentes | Mal abre | Abre a sério: é a única que se ri de boca escancarada |
+| Sobrancelha | Uma, irónica | Quase parada | As duas, muito acima |
+| Carta | Bate com a mão | Pousa-a sem barulho | Atira-a e bate na mesa a sério |
+| Provoca | Um dedo levantado | A mão aberta: "faz favor" | Salta e abre os braços |
+| Derrota | Engole-a | Engole-a | Engole-a mal, e é a única que quase chora |
+
+## Como é feita
+
+As pinturas vivem em `docs/arte/fonte/star/`, todas na tela de 1024 px, com fundo verde chapado:
+
+| Ficheiro | O que é |
+| --- | --- |
+| `mestre.webp` | A pintura mestra: frente, mãos na mesa, boca fechada, olhos abertos |
+| `corpo-sem-feicoes.webp` | O mesmo corpo, careca e sem cara: dá a pele das pálpebras e o corpo |
+| `cabelo.webp` | O cabelo solto, para a cortina de trás |
+| `pose-queixo.webp` | Mão no queixo (pose 1) |
+| `pose-mao-aberta.webp` | Mão levantada, palma aberta (pose 2) |
+
+O guião `scripts/rig-star.py` recorta o verde, separa as camadas, tapa o que estava escondido, arruma tudo num atlas
+de 2048 px de largo e escreve as medidas que o motor lê:
+
+```bash
+pip install opencv-python-headless numpy
+python scripts/rig-star.py --qa /tmp/qa
+python scripts/qa-figura.py star /tmp/qa
+```
+
+Sai `src/games/guerra/art/star/atlas.webp` (2048×1664, 516 KB) e `rig.json` (35 peças, 5 000 e poucos vértices).
+`--grid /tmp/qa` grava as pinturas com uma grelha de 16 px, que é como as coordenadas foram lidas à mão.
+
+### Duas coisas que só acontecem com ela
+
+1. **A cara estava torta.** Na pintura, os olhos distavam 20 px em altura e a boca subia para o lado. As pálpebras
+   são pintadas, mas o motor assenta os olhos numa linha só, e uma cara pintada torta nunca fecharia bem. `level()`
+   desfaz a inclinação com um cisalhamento suave que se esvai antes do queixo: a cara endireita, o cabelo e o corpo
+   ficam onde estavam. As pinturas originais não são alteradas — o endireitamento acontece dentro do guião.
+2. **O boné encosta ao topo da tela.** A pintura dela está mais alta no enquadramento do que as outras duas, e o
+   cimo do boné toca no primeiro pixel. Por isso o salto dela (`hop`) sobe menos a cabeça do que subiria de outra
+   forma: acima disso o boné saía pelo topo. É a única peça que a verificação manda refazer, e é por causa disto.
+
+## Limites, ditos antes de os perguntarem
+
+- 1024 px por pintura, como as outras. O rosto em grande plano no ecrã "Rivais" é o sítio onde se nota mais.
+- Cerca de 30° de rotação de cabeça. Mais do que isso, as camadas de trás começam a aparecer.
+- Três poses de braço, trocadas de uma vez. Não há cotovelos a dobrar: o braço muda de pintura.
+- A mão esquerda é sempre a mesma nas três poses; só a direita muda.
+- Um braço de cada vez: as duas mãos nunca se cruzam.
+- O cabelo dela não abana ao ritmo da Nami nem da Zuleika: são caracóis, e ficam onde estão.
+- A boca aberta usa a mesma textura interior das outras duas (dentes cerrados ou língua). Não há lábios a modelar.

@@ -186,3 +186,56 @@ export const NAMI_MANNER: Manner = {
     hop: { pitch: 1.6 }, recoil: { pitch: 1.1, squash: -0.15 }, tap: {}, lean: { pitch: -1.2 },
   },
 };
+
+/**
+ * As doze expressões da Star. Ela não guarda nada: os olhos abrem muito, as sobrancelhas saltam e a boca abre
+ * com dentes. Onde a Nami inclina uma pálpebra, a Star atira a cara toda. A boca fecha só quando ela se está a
+ * rir tanto que não consegue.
+ */
+export const STAR = {
+  neutra: act({ lidL: 1.08, lidR: 1.08, browL: 1.2, browR: 1.4, arch: 0.2, cornerL: 1.8, cornerR: 2.6 }),
+  confiante: act({ lidL: 0.96, lidR: 0.96, browL: 3.4, browR: 4.6, arch: 0.5, cornerL: 5, cornerR: 7, wide: 0.3, pitch: 0.5, roll: -0.05, shrug: -5, forward: 0.3, breath: 1.4 }),
+  sorrisoDiscreto: act({ lidL: 0.9, lidR: 0.86, squint: 0.3, browR: 3.6, arch: 0.35, cornerR: 7, cornerL: 3.5, open: 0.1, wide: 0.3, yaw: -0.14, roll: 0.06, forward: 0.3 }),
+  sorrisoIronico: act({ lidL: 0.7, lidR: 0.92, squint: 0.25, browL: -1.6, browR: 8, tiltL: 0.4, arch: 0.55, cornerR: 9, cornerL: 0.5, open: 0.16, wide: 0.35, yaw: 0.16, pitch: 0.2, roll: -0.08, lean: 5 }),
+  riso: act({ lidL: 0.05, lidR: 0.05, squint: 1, browL: 5, browR: 6, arch: 0.9, open: 0.85, wide: 0.7, cornerL: 8, cornerR: 9, pitch: 0.7, roll: -0.07, shrug: 6, breath: 3.2 }),
+  irritada: act({ lidL: 0.66, lidR: 0.66, squint: 0.45, iris: 0.9, browL: -4.5, browR: -4.5, tiltL: 1.5, tiltR: 1.5, open: 0.3, clench: 1, wide: 0.6, cornerL: -6, cornerR: -6, pitch: -0.35, forward: 1, shrug: 6, breath: 2.4 }),
+  surpresa: act({ lidL: 1.95, lidR: 1.95, iris: 0.7, browL: 11, browR: 12, arch: 0.9, tiltL: -0.3, tiltR: -0.3, open: 0.5, wide: -0.9, cornerL: -2, cornerR: -2, pitch: 0.3, forward: -1, shrug: 8 }),
+  desconfiada: act({ lidL: 0.44, lidR: 0.68, squint: 0.8, browL: -2.5, browR: 5.5, tiltL: 0.8, wide: -0.2, cornerL: -3, cornerR: 1, yaw: 0.4, lookX: -0.5, roll: 0.07, lean: -5 }),
+  concentrada: act({ lidL: 0.74, lidR: 0.74, squint: 0.6, lookY: 0.5, browL: -3.4, browR: -2.6, tiltL: 1, tiltR: 0.85, press: 0.5, cornerL: -2, cornerR: -2, pitch: -0.35, forward: 0.6 }),
+  frustrada: act({ lidL: 0.36, lidR: 0.36, browL: -1.5, browR: -0.5, tiltL: 0.7, tiltR: 0.5, press: 0.9, open: 0.2, clench: 1, wide: 0.4, cornerL: -7, cornerR: -5, lookX: -0.9, lookY: 0.3, yaw: -0.45, pitch: -0.2, shrug: 5, breath: 2.6 }),
+  satisfeita: act({ lidL: 0.22, lidR: 0.18, squint: 0.6, browL: 4, browR: 5.5, arch: 0.7, cornerL: 6, cornerR: 8, open: 0.15, wide: 0.4, pitch: 0.8, roll: -0.06, shrug: -7, breath: 1.8 }),
+  derrotaContida: act({ lidL: 0.4, lidR: 0.4, browL: 2.4, browR: 2.4, tiltL: -0.3, tiltR: -0.3, press: 0.8, cornerL: -5, cornerR: -5, lookY: 0.8, pitch: -0.8, roll: 0.05, shrug: -9, forward: -0.5, breath: 2 }),
+} as const satisfies Record<string, Expression>;
+
+/** Estados do jogo na representação dela. A derrota é a única coisa que ela engole, e engole-a a rir. */
+export const STAR_MOODS: Readonly<Record<Mood, Expression>> = {
+  idle: STAR.neutra,
+  smug: STAR.sorrisoIronico,
+  laugh: STAR.riso,
+  angry: STAR.irritada,
+  shocked: STAR.surpresa,
+  sad: STAR.frustrada,
+  crying: STAR.derrotaContida,
+  thinking: { ...STAR.concentrada, arm: 1, yaw: 0.2, roll: 0.06, lookX: -0.5, lookY: 0.1, browR: 1.8, tiltR: 0.25 },
+  flirt: { ...STAR.sorrisoDiscreto, arm: 2 },
+  bored: STAR.desconfiada,
+  focus: STAR.concentrada,
+  proud: STAR.satisfeita,
+  panic: { ...STAR.surpresa, open: 0.4, clench: 1, tiltL: -0.5, tiltR: -0.5, shrug: 8, lidL: 1.7, lidR: 1.7 },
+  pout: { ...STAR.desconfiada, yaw: -0.35, lookX: 0.35 },
+};
+
+/** Faz primeiro. A cabeça chega antes de a ideia estar pronta, pisca depressa e bate na mesa a sério. */
+export const STAR_MANNER: Manner = {
+  moods: STAR_MOODS,
+  frames: { face: [492, 292, 430], eyes: [492, 272, 330], bust: [512, 512, 1024] },
+  neck: [80, 15], heed: 0.55, follow: [0.82, 0.66], glance: [0.05, 0.12, 0.55, 2.8],
+  blink: { time: 0.16, rest: 2.2, more: 3.4, twice: 0.2, turn: true },
+  tempo: 14, force: 0.9, show: 1.4,
+  gestures: {
+    nod: { pitch: -6 }, shake: { yaw: 9 }, slam: { pitch: 2.6 },
+    // Salta a sério: o corpo todo sai do sítio. A cabeça sobe pouco: o boné dela já encosta ao topo da tela.
+    hop: { pitch: 5, headY: -26, squash: 0.8 },
+    recoil: { pitch: 4, away: 90, squash: -0.7 }, tap: {}, lean: { pitch: -3, squash: 0.35 },
+  },
+};

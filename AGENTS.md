@@ -37,14 +37,15 @@ percebe pelo código.
 
 ## Personagens: onde estamos
 
-- **Zuleika e Nami** estão refeitas em camadas e à espera da validação do dono. Fichas e limites em `docs/arte/zuleika/`
-  e `docs/arte/nami/`.
-- **Star** ainda é a pintura antiga. É a próxima, com arte própria e feitio próprio. Não se recolore nenhuma das outras.
+- **Zuleika, Nami e Star** estão refeitas em camadas e à espera da validação do dono. Já não há personagem pintada de
+  uma vez: `PaintedId` ficou vazio, e `puppet.ts`, `face.ts` e `cast/rigs.ts` saíram com a última. Fichas e limites em
+  `docs/arte/zuleika/`, `docs/arte/nami/` e `docs/arte/star/`.
 - Para refazer peças: `scripts/rig-<nome>.py --qa pasta` e depois `scripts/qa-figura.py <nome> pasta`, que sai com erro
-  se alguma tiver de ser repintada. O que é comum está em `scripts/figura.py`. As expressões e o feitio (`Manner`) estão
-  em `cast/acting.ts`.
+  se alguma tiver de ser repintada. A Star tem uma armadilha: a pintura dela está inclinada, e o guião endireita-a com
+  `level()` antes de recortar. Mexer nas pinturas de `docs/arte/fonte/star/` obriga a rever `SHEAR`. O que é comum
+  está em `scripts/figura.py`. As expressões e o feitio (`Manner`) estão em `cast/acting.ts`.
 - `stage/figure/` não conhece nenhuma personagem: tudo o que é de uma vem do `rig.json` e do `Manner`. Se mexeres lá,
-  confirma as duas.
+  confirma as três.
 - `geometry.ts` corre em cada quadro. O tronco calcula-se uma vez por quadro numa coluna e a linha da boca fica
   guardada: não voltes a calculá-los por vértice.
 - As mãos trocam de pose com um corte: a Zuleika esconde-o num piscar de olhos, a Nami entra já a rodar pelo cotovelo.

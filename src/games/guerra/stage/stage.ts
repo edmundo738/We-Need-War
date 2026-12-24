@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import backUrl from '../art/card-back.webp';
 import namiAtlas from '../art/nami/atlas.webp';
 import namiRig from '../art/nami/rig.json';
-import starRig from '../art/star-rig.png';
-import starSkin from '../art/star.webp';
+import starAtlas from '../art/star/atlas.webp';
+import starRig from '../art/star/rig.json';
 import zuleikaAtlas from '../art/zuleika/atlas.webp';
 import zuleikaRig from '../art/zuleika/rig.json';
-import { NAMI_MANNER, ZULEIKA_MANNER, type Manner } from '../cast/acting.ts';
-import { CHARACTERS, isPainted, type CharacterId, type LayeredId, type Mood, type PaintedId } from '../cast/characters.ts';
+import { NAMI_MANNER, STAR_MANNER, ZULEIKA_MANNER, type Manner } from '../cast/acting.ts';
+import { CHARACTERS, type CharacterId, type LayeredId, type Mood } from '../cast/characters.ts';
 import type { Actor, Crop } from './actor.ts';
 import { CameraRig } from './camera.ts';
 import { CardLibrary, CardToken } from './cards.ts';
@@ -19,7 +19,6 @@ import type { Guest } from './guest.ts';
 import { layoutFor, type Layout } from './layout.ts';
 import { lerp, Timeline } from './motion.ts';
 import type { Pile } from './pile.ts';
-import { Puppet } from './puppet.ts';
 import { Room } from './room.ts';
 import { Tabletop } from './tabletop.ts';
 import { THEMES, type Theme, type ThemeId } from './themes.ts';
@@ -28,15 +27,13 @@ import { THEMES, type Theme, type ThemeId } from './themes.ts';
 const LAYERED: Readonly<Record<LayeredId, { readonly atlas: string; readonly rig: FigureRig; readonly manner: Manner }>> = {
   zuleika: { atlas: zuleikaAtlas, rig: zuleikaRig as unknown as FigureRig, manner: ZULEIKA_MANNER },
   nami: { atlas: namiAtlas, rig: namiRig as unknown as FigureRig, manner: NAMI_MANNER },
+  star: { atlas: starAtlas, rig: starRig as unknown as FigureRig, manner: STAR_MANNER },
 };
-/** Figuras de uma pintura só. */
-const SKINS: Readonly<Record<PaintedId, readonly [string, string]>> = { star: [starSkin, starRig] };
 
 export interface StageArt {
   readonly back: HTMLImageElement;
   /** Uma imagem por personagem: a folha das peças, ou a pintura inteira. */
   readonly skins: Readonly<Record<CharacterId, HTMLImageElement>>;
-  readonly rigs: Readonly<Record<PaintedId, HTMLImageElement>>;
 }
 
 async function image(url: string): Promise<HTMLImageElement> {
@@ -55,9 +52,8 @@ export function loadArt(onProgress: (done: number) => void = () => {}): Promise<
   const report = (value: number) => watching.forEach((notify) => notify(value));
   art ??= (async () => {
     let done = 0;
-    const skins = CHARACTERS.map((id) => (isPainted(id) ? SKINS[id][0] : LAYERED[id].atlas));
-    const painted = CHARACTERS.filter(isPainted);
-    const total = 2 + skins.length + painted.length;
+    const skins = CHARACTERS.map((id) => LAYERED[id].atlas);
+    const total = 2 + skins.length;
     const step = <T>(value: T): T => {
       report(++done / total);
       return value;
@@ -66,13 +62,13 @@ export function loadArt(onProgress: (done: number) => void = () => {}): Promise<
       document.fonts.load('900 100px Cinzel', 'A7KQJ'),
       document.fonts.load('400 100px "Permanent Marker"', 'VS+8'),
     ]).then(step);
-    const [back, ...rest] = await Promise.all([backUrl, ...skins, ...painted.map((id) => SKINS[id][1])].map((url) => image(url).then(step)));
+    const [back, ...rest] = await Promise.all([backUrl, ...skins].map((url) => image(url).then(step)));
     await fonts;
     report(1);
     watching.clear();
     const pick = <Id extends CharacterId>(ids: readonly Id[], from: number) =>
       Object.fromEntries(ids.map((id, i) => [id, rest[from + i]!])) as Record<Id, HTMLImageElement>;
-    return { back: back!, skins: pick(CHARACTERS, 0), rigs: pick(painted, skins.length) };
+    return { back: back!, skins: pick(CHARACTERS, 0) };
   })().catch((error: unknown) => {
     // Falhou a rede: a próxima tentativa começa do zero.
     art = null;
@@ -145,18 +141,14 @@ export class Stage {
     };
     const figures = new Map<CharacterId, FigureArt>();
     for (const id of CHARACTERS) {
-      if (isPainted(id)) continue;
       const { rig, manner } = LAYERED[id];
       const atlas = texture(loaded.skins[id]);
       atlas.flipY = false;
       figures.set(id, { atlas, rig, manner });
     }
-    this.puppets = Object.fromEntries(CHARACTERS.map((id) => [
-      id, isPainted(id) ? new Puppet(id, { skin: texture(loaded.skins[id]), rig: loaded.rigs[id] }) : new Figure(id, figures.get(id)!),
-    ])) as unknown as Record<CharacterId, Actor>;
+    this.puppets = Object.fromEntries(CHARACTERS.map((id) => [id, new Figure(id, figures.get(id)!)])) as unknown as Record<CharacterId, Actor>;
     const bust = (who: CharacterId, mood: Mood) => {
       const actor = this.puppets[who];
-      if (actor instanceof Puppet) return actor.still(mood);
       const model = new Figure(who, figures.get(who)!);
       model.freeze(mood);
       const still = this.#darkroom.still(model, actor.frames.bust, 640);
@@ -321,17 +313,8 @@ export class Stage {
   portrait(id: CharacterId, crop: Crop, canvas: HTMLCanvasElement): void {
     const actor = this.puppets[id];
     const [cx, cy, span] = actor.frames[crop];
-    if (actor instanceof Figure) {
-      // Se o contexto se perder a meio, o retrato fica como estava.
-      void this.#darkroom.live(actor, [cx, cy, span], canvas).catch(() => {});
-      return;
-    }
-    const pen = canvas.getContext('2d')!;
-    const s = canvas.width / span;
-    pen.setTransform(1, 0, 0, 1, 0, 0);
-    pen.clearRect(0, 0, canvas.width, canvas.height);
-    pen.setTransform(s, 0, 0, s, canvas.width / 2 - cx * s, canvas.height / 2 - cy * s);
-    (actor as Puppet).sketch(pen);
+    // Se o contexto se perder a meio, o retrato fica como estava.
+    void this.#darkroom.live(actor as Figure, [cx, cy, span], canvas).catch(() => {});
   }
 
   // ---------- Ponteiro ----------

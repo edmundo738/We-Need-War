@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'vitest';
-import { NAMI, NAMI_MANNER, ZULEIKA, ZULEIKA_MANNER, type Expression } from '../src/games/guerra/cast/acting.ts';
+import { NAMI, NAMI_MANNER, STAR, STAR_MANNER, ZULEIKA, ZULEIKA_MANNER, type Expression } from '../src/games/guerra/cast/acting.ts';
 import { FIGURE_SIZE, FigureGeometry, restPose, type FigureRig, type Pose } from '../src/games/guerra/stage/figure/geometry.ts';
 
 const load = (id: string) => JSON.parse(readFileSync(new URL(`../src/games/guerra/art/${id}/rig.json`, import.meta.url), 'utf8')) as FigureRig;
@@ -9,6 +9,7 @@ const load = (id: string) => JSON.parse(readFileSync(new URL(`../src/games/guerr
 const CASES = [
   { name: 'Zuleika', rig: load('zuleika'), edge: [392, 633, 20], all: ZULEIKA as Record<string, Expression>, moods: ZULEIKA_MANNER.moods },
   { name: 'Nami', rig: load('nami'), edge: [415, 609, 30], all: NAMI as Record<string, Expression>, moods: NAMI_MANNER.moods },
+  { name: 'Star', rig: load('star'), edge: [380, 610, 34], all: STAR as Record<string, Expression>, moods: STAR_MANNER.moods },
 ] as const;
 
 describe.each(CASES)('esqueleto: $name', ({ rig, edge: [left, right, most], all, moods }) => {

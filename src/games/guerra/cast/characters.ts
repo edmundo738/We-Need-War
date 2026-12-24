@@ -1,12 +1,12 @@
 import type { Gesture } from '../stage/actor.ts';
-import { REST, type Face } from '../stage/face.ts';
 
 export type CharacterId = 'zuleika' | 'star' | 'nami';
 /** Personagens construídas em camadas. */
-export type LayeredId = 'zuleika' | 'nami';
+export type LayeredId = 'zuleika' | 'nami' | 'star';
 /** Personagens ainda feitas de uma pintura só, com o rosto desenhado por cima. */
 export type PaintedId = Exclude<CharacterId, LayeredId>;
-export const isPainted = (id: CharacterId): id is PaintedId => id === 'star';
+/** Já não há ninguém pintado de uma vez: a Star foi a última. */
+export const isPainted = (_id: CharacterId): _id is PaintedId => false;
 
 export type Mood =
   | 'idle' | 'smug' | 'laugh' | 'angry' | 'shocked' | 'sad' | 'crying'
@@ -40,30 +40,6 @@ export interface Character {
   };
   /** Como celebra quando é a última com cartas. */
   readonly triumph: { readonly mood: Mood; readonly gesture: Gesture };
-}
-
-/** Expressões comuns às personagens pintadas. Cada uma ajusta as suas à maneira dela. */
-const MOODS: Record<Mood, Partial<Face>> = {
-  idle: {},
-  smug: { lidL: 0.8, lidR: 0.8, squint: 0.5, browOne: 0.9, browTilt: 0.25, smirk: 1, smile: 0.35 },
-  laugh: { happy: 1, open: 0.95, smile: 0.9, wide: 0.5, browY: 0.8, blush: 0.5 },
-  angry: { lidL: 0.8, lidR: 0.8, browTilt: 1.5, browY: -0.45, open: 0.5, teeth: 1, wide: 0.35, smile: -1.2, vein: 1, iris: 0.85 },
-  shocked: { lidL: 1.8, lidR: 1.8, iris: 0.62, browY: 1.5, open: 0.8, wide: -0.75, smile: -0.7, sweat: 1 },
-  sad: { lidL: 0.75, lidR: 0.75, browTilt: -1.2, browY: 0.2, smile: -1.3, wide: -0.2, lookY: 0.7, gloom: 0.35 },
-  crying: { lidL: 0.45, lidR: 0.45, squint: 0.6, browTilt: -1.6, browY: 0.4, open: 0.65, smile: -1.4, wide: 0.1, tears: 1, blush: 0.7 },
-  thinking: { lookX: 0.8, lookY: -0.7, browOne: 0.7, smile: -0.35, wide: -0.35, smirk: 0.3 },
-  flirt: { lidL: 0.85, lidR: 0, smile: 0.55, smirk: 0.7, blush: 0.55, browY: 0.4 },
-  bored: { lidL: 0.42, lidR: 0.42, browY: -0.1, smile: -0.5, wide: -0.2, lookX: 0.5 },
-  focus: { lidL: 0.85, lidR: 0.85, squint: 0.35, browTilt: 0.8, browY: -0.2, smile: -0.3 },
-  proud: { lidL: 0.25, lidR: 0.25, browY: 0.8, smile: 0.7, smirk: 0.4, blush: 0.25 },
-  panic: { lidL: 1.7, lidR: 1.7, iris: 0.55, browTilt: -1.5, browY: 1, open: 0.55, teeth: 1, wide: 0.45, smile: -0.8, sweat: 1, gloom: 0.4 },
-  pout: { lidL: 0.8, lidR: 0.8, browTilt: 0.7, wide: -0.55, smile: -1, lookX: -0.9, blush: 0.6 },
-};
-
-function moods(own: Partial<Record<Mood, Partial<Face>>>): Record<Mood, Partial<Face>> {
-  const all = { ...MOODS };
-  for (const mood of Object.keys(own) as Mood[]) all[mood] = { ...MOODS[mood], ...own[mood] };
-  return all;
 }
 
 export const CAST: Readonly<Record<CharacterId, Character>> = {
@@ -119,18 +95,4 @@ export const CAST: Readonly<Record<CharacterId, Character>> = {
   },
 };
 
-const FACES: Readonly<Record<PaintedId, Readonly<Record<Mood, Partial<Face>>>>> = {
-  star: moods({
-    smug: { tongue: 0.9, smile: 0.7 },
-    flirt: { tongue: 0.8, smile: 0.9, sparkle: 0.7 },
-    laugh: { open: 1.15, wide: 0.7 },
-    proud: { lidL: 1.1, lidR: 1.1, sparkle: 1, open: 0.35, smile: 0.9 },
-    bored: { wide: -0.6, smirk: 0.6 },
-  }),
-};
-
 export const CHARACTERS: readonly CharacterId[] = ['zuleika', 'nami', 'star'];
-
-export function faceOf(id: PaintedId, mood: Mood): Face {
-  return { ...REST, ...FACES[id][mood] };
-}

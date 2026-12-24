@@ -31,7 +31,9 @@ método deles vem do repositório público.
 
 O nome verdadeiro da Star é Frank. No jogo aparece como Star.
 
-As colunas da Zuleika e da Nami estão feitas, por validar. A da Star é o ponto de partida para a ficha dela.
+As colunas da Zuleika, da Nami e da Star estão feitas, por validar. A da Star já tem arte: ver
+`docs/arte/star/README.md`, que regista o que as referências confirmam, o que propusemos e o que ficou por decidir
+(boné navy ou vermelho, top branco ou preto).
 
 ## Regras de desenho
 
@@ -70,5 +72,6 @@ As colunas da Zuleika e da Nami estão feitas, por validar. A da Star é o ponto
 
 1. **Validar a Zuleika e a Nami.** O dono pediu a Nami a seguir à Zuleika; a Star vem depois.
 2. Idade da Star: as imagens dizem 19 a 22. É o que está nos dados, e não aparece no jogo.
-3. Boné da Star preto ou vermelho, cabelo liso ou encaracolado.
+3. Boné da Star preto, navy ou vermelho, e top branco ou preto. Ficámos no navy com top branco, que é o que está
+   no jogo há meses e o que se lê numa sala escura. Cabelo: caracóis, como nas duas imagens maiores.
 4. Fundo da sala "cidade" em pintura, como as outras três.
