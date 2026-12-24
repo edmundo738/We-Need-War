@@ -29,7 +29,7 @@ percebe pelo código.
 - Referências do dono em `docs/arte/referencias/`. O menu deve ficar muito próximo de `menu.webp`.
 - Paleta: preto-ameixa `#17101F`, carmesim `#E52B50`, dourado `#E8B85C`, roxo néon `#8538C8`, marfim `#F4E9DA`.
 - As três são adultas: **Zuleika Zulu Zimbo** (Angola, confiante e sarcástica), **Star White Bloom** (EUA, caótica e
-  extrovertida), **Hinami Senji** (Japão, calma e provocadora). Mantém expressões e falas fiéis ao feitio de cada uma.
+  extrovertida), **Nami Senji** (Japão, calma e provocadora). Mantém expressões e falas fiéis ao feitio de cada uma.
 - O texto dirigido ao jogador é neutro no género.
 
 ## Em aberto

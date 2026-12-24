@@ -109,6 +109,9 @@ export const KIND = { plain: 0, eye: 1, inside: 2, skin: 3 } as const;
 /** Altura da pintura em cena, em unidades do mundo. */
 export const FIGURE_SIZE = 4.3;
 
+/** Distância entre camadas. Mais do que isto e, vistas de lado, o cabelo de trás descola das tranças. */
+const RELIEF = 0.42;
+
 const clamp = (v: number, low = 0, high = 1): number => Math.min(high, Math.max(low, v));
 const smooth = (a: number, b: number, v: number): number => {
   const t = clamp((v - a) / (b - a));
@@ -279,15 +282,19 @@ export class FigureGeometry {
     } else if (piece === 'cap') {
       nx = u * 0.8;
       ny = -v * 0.9;
-      rim = smooth(0.72, 0.98, Math.hypot(x / 152, (y - 250) / 195));
+      // Em baixo esta peça esbate-se sobre a de trás: ali não há silhueta, não há contraluz.
+      rim = smooth(0.72, 0.98, Math.hypot(x / 152, (y - 250) / 195)) * smooth(200, 170, y);
     } else if (piece === 'body') rim = smooth(130, 215, Math.abs(x)) * smooth(690, 640, y);
     else if (piece.startsWith('jack')) rim = smooth(200, 330, Math.abs(x));
     else if (piece.startsWith('fore')) {
       nx = (part.mirror ? 0.5 - s : s - 0.5) * 0.9;
       ny = 0.5 - t;
       rim = 0.55;
-    } else if (piece.startsWith('braid')) nx = x / 230;
-    else if (part.kind === KIND.eye || part.kind === KIND.inside) nx = ny = 0;
+    } else if (piece.startsWith('braid')) {
+      nx = x / 230;
+      // A de fora faz a silhueta: o contraluz continua nela, só na borda exterior.
+      if (piece === 'braidC') rim = (1 - s) * smooth(0, 0.06, t);
+    } else if (part.kind === KIND.eye || part.kind === KIND.inside) nx = ny = 0;
     else {
       nx = u * 0.85;
       ny = -v * 0.7;
@@ -343,7 +350,7 @@ export class FigureGeometry {
     const unit = FIGURE_SIZE / rig.canvas;
     position[i * 3] = (x - axis) * unit;
     position[i * 3 + 1] = (table - y) * unit;
-    position[i * 3 + 2] = z + pose.forward * 0.16 * h;
+    position[i * 3 + 2] = z * RELIEF + pose.forward * 0.16 * h;
   }
 
   #bulge(x: number, y: number): number {
@@ -356,13 +363,18 @@ export class FigureGeometry {
     for (let r = 0; r <= part.rows; r++) for (let c = 0; c <= part.cols; c++, i++) action(i, this.rest[i * 2]!, this.rest[i * 2 + 1]!, c, r);
   }
 
+  /** Cabelo de trás: em cima segue a cabeça, em baixo quase não. */
+  #drape(pose: Pose, x: number, y: number): [dx: number, dy: number] {
+    const at = this.#turn(pose, x, y, -0.35);
+    const hold = 1 - 0.72 * smooth(230, 640, y);
+    return [(at.x - x) * hold, (at.y - y) * hold];
+  }
+
   readonly #curtain: Mover = (pose, part) => {
     this.#each(part, (i, x, y) => {
-      const at = this.#turn(pose, x, y, -0.35);
-      // Quanto mais em baixo, menos a cabeça manda.
-      const hold = 1 - 0.72 * smooth(230, 640, y);
+      const [dx, dy] = this.#drape(pose, x, y);
       const t = clamp((y - 210) / 480);
-      this.#put(pose, i, x + (at.x - x) * hold + pose.curtain * t * t, y + (at.y - y) * hold, -0.28);
+      this.#put(pose, i, x + dx + pose.curtain * t * t, y + dy, -0.28);
     });
   };
 
@@ -384,7 +396,9 @@ export class FigureGeometry {
   readonly #cap: Mover = (pose, part) => {
     this.#each(part, (i, x, y) => {
       const at = this.#turn(pose, x, y, capDepth(y));
-      this.#put(pose, i, at.x, at.y, 0.13 + this.#bulge(x, y) * 0.28);
+      // As pontas de fora recuam até ao cabelo de trás, onde se prendem.
+      const side = smooth(100, 145, Math.abs(x - this.rig.axis)) * smooth(90, 190, y);
+      this.#put(pose, i, at.x, at.y, 0.13 + this.#bulge(x, y) * 0.28 - 0.38 * side);
     });
   };
 
@@ -528,7 +542,7 @@ export class FigureGeometry {
     const [rx, ry] = line[0]!;
     const x0 = part.mirror ? 2 * rig.axis - rx : rx;
     const front = part.piece === 'braidA';
-    const at = this.#turn(pose, x0, ry, front ? capDepth(ry) : -0.2);
+    const at = this.#turn(pose, x0, ry, capDepth(ry));
     const dx = at.x - x0;
     const dy = at.y - ry;
     const n = part.rows;
@@ -536,11 +550,14 @@ export class FigureGeometry {
       const s = clamp(r / n);
       const p = line[clamp(Math.round(r), 0, n)]!;
       const x = part.mirror ? 2 * rig.axis - p[0] : p[0];
+      const swing = pose.tip * s * s + pose.whip * Math.sin(Math.PI * s) * smooth(0, 0.3, s);
+      if (!front) {
+        // Sai de dentro do cabelo de trás: na raiz anda exatamente com ele, para não se ver o corte.
+        const [bx, by] = this.#drape(pose, x, p[1]);
+        return [x + bx + swing, p[1] + by];
+      }
       const hold = 1 - 0.62 * s * s;
-      return [
-        x + dx * hold + pose.tip * s * s + pose.whip * Math.sin(Math.PI * s) + Math.sin(pose.roll) * (1 - hold) * -90 * s,
-        p[1] + dy * hold,
-      ];
+      return [x + dx * hold + swing + Math.sin(pose.roll) * (1 - hold) * -90 * s, p[1] + dy * hold];
     };
     for (let r = 0; r <= n; r++) {
       const [x, y] = point(r);
@@ -549,7 +566,8 @@ export class FigureGeometry {
       const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
       const nx = ((b[1] - a[1]) / length) * (width / 2);
       const ny = (-(b[0] - a[0]) / length) * (width / 2);
-      const z = front ? 0.34 - 0.12 * (r / n) : 0.06 + 0.12 * (r / n);
+      // As de trás nascem à profundidade da cortina e só depois passam para a frente dos ombros.
+      const z = front ? 0.34 - 0.12 * (r / n) : -0.28 + 0.44 * smooth(0, 0.7, r / n);
       const i = part.start + r * 2;
       this.#put(pose, i, x - nx * flip, y - ny * flip, z);
       this.#put(pose, i + 1, x + nx * flip, y + ny * flip, z);

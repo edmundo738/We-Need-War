@@ -171,7 +171,7 @@ export class Figure implements Actor {
     this.id = id;
     this.character = CAST[id];
     this.#art = art;
-    this.#seed = { zuleika: 1, star: 2, hinami: 3 }[id];
+    this.#seed = { zuleika: 1, star: 2, nami: 3 }[id];
     this.#goal = art.moods.idle;
     const { arm: _, ...now } = { ...CALM, ...art.moods.idle };
     this.#now = now;
@@ -342,7 +342,7 @@ export class Figure implements Actor {
   }
 
   head(target: THREE.Vector3): THREE.Vector3 {
-    return this.root.localToWorld(target.set(this.#x(this.pose.headX), FIGURE_SIZE * 0.7, 0.4));
+    return this.root.localToWorld(target.set(this.#x(this.pose.headX), FIGURE_SIZE * 0.77, 0.4));
   }
 
   #x(pixels: number): number {
@@ -466,7 +466,9 @@ export class Figure implements Actor {
     const open = 1 - shut * shut * (3 - 2 * shut);
 
     pose.gazeX = clamp(this.#eyeX * 0.95 + now.lookX, -1, 1);
-    pose.gazeY = clamp(-this.#eyeY * 0.9 + now.lookY, -1, 1);
+    // De olhos semicerrados a íris desce com a pálpebra. Sem isto, a olhar para a câmara, ela revirava os olhos.
+    const least = 0.2 + (0.7 - (now.lidL + now.lidR) / 2) * 2.1;
+    pose.gazeY = clamp(Math.max(least, -this.#eyeY * 0.9 + now.lookY), -1, 1);
     // A pálpebra segue a íris: quem olha para baixo baixa-a.
     const follow = 1 - Math.max(0, pose.gazeY) * 0.3 + Math.max(0, -pose.gazeY) * 0.12;
     pose.lidL = now.lidL * follow * open;

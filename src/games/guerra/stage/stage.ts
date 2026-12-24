@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import backUrl from '../art/card-back.webp';
-import hinamiRig from '../art/hinami-rig.png';
-import hinamiSkin from '../art/hinami.webp';
+import namiRig from '../art/nami-rig.png';
+import namiSkin from '../art/nami.webp';
 import starRig from '../art/star-rig.png';
 import starSkin from '../art/star.webp';
 import zuleikaAtlas from '../art/zuleika/atlas.webp';
 import zuleikaRig from '../art/zuleika/rig.json';
 import { ZULEIKA_MOODS } from '../cast/acting.ts';
-import { CHARACTERS, type CharacterId, type Mood } from '../cast/characters.ts';
+import { CHARACTERS, type CharacterId, type Mood, type PaintedId } from '../cast/characters.ts';
 import type { Actor, Crop } from './actor.ts';
 import { CameraRig } from './camera.ts';
 import { CardLibrary, CardToken } from './cards.ts';
@@ -24,15 +24,13 @@ import { Room } from './room.ts';
 import { Tabletop } from './tabletop.ts';
 import { THEMES, type Theme, type ThemeId } from './themes.ts';
 
-/** Personagens ainda feitas de uma pintura só. A Zuleika já tem camadas. */
-type Painted = Exclude<CharacterId, 'zuleika'>;
-const PAINTED: readonly Painted[] = ['hinami', 'star'];
-const SKINS: Readonly<Record<Painted, readonly [string, string]>> = { star: [starSkin, starRig], hinami: [hinamiSkin, hinamiRig] };
+const PAINTED: readonly PaintedId[] = ['nami', 'star'];
+const SKINS: Readonly<Record<PaintedId, readonly [string, string]>> = { star: [starSkin, starRig], nami: [namiSkin, namiRig] };
 
 export interface StageArt {
   readonly back: HTMLImageElement;
-  readonly skins: Readonly<Record<Painted, HTMLImageElement>>;
-  readonly rigs: Readonly<Record<Painted, HTMLImageElement>>;
+  readonly skins: Readonly<Record<PaintedId, HTMLImageElement>>;
+  readonly rigs: Readonly<Record<PaintedId, HTMLImageElement>>;
   readonly atlas: HTMLImageElement;
 }
 
@@ -70,7 +68,7 @@ export function loadArt(onProgress: (done: number) => void = () => {}): Promise<
     report(1);
     watching.clear();
     const pick = (offset: number) =>
-      Object.fromEntries(PAINTED.map((id, i) => [id, rest[i * 2 + offset]!])) as Record<Painted, HTMLImageElement>;
+      Object.fromEntries(PAINTED.map((id, i) => [id, rest[i * 2 + offset]!])) as Record<PaintedId, HTMLImageElement>;
     return { back: back!, atlas: atlas!, skins: pick(0), rigs: pick(1) };
   })().catch((error: unknown) => {
     // Falhou a rede: a próxima tentativa começa do zero.
@@ -145,7 +143,7 @@ export class Stage {
     const layered = { atlas, rig: zuleikaRig as unknown as FigureRig, moods: ZULEIKA_MOODS };
     const painted = Object.fromEntries(
       PAINTED.map((id) => [id, new Puppet(id, { skin: texture(loaded.skins[id]), rig: loaded.rigs[id] })]),
-    ) as unknown as Record<Painted, Puppet>;
+    ) as unknown as Record<PaintedId, Puppet>;
     this.puppets = { zuleika: new Figure('zuleika', layered), ...painted };
     const bust = (who: CharacterId, mood: Mood) => {
       if (who !== 'zuleika') return painted[who].still(mood);

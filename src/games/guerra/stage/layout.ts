@@ -57,12 +57,12 @@ export function layoutFor(aspect: number): Layout {
       rz: 5,
       cast: {
         zuleika: { x: -1.95, z: -4.65, yaw: 0.12, scale: 0.76, pile: { x: -1.75, z: -3.85, yaw: 0.06 }, play: { x: -1.2, z: -1.6, yaw: 0.06 } },
-        hinami: { x: 0, z: -5.1, yaw: 0, scale: 0.74, pile: { x: 0, z: -3.95, yaw: 0 }, play: { x: 0, z: -2, yaw: -0.03 } },
+        nami: { x: 0, z: -5.1, yaw: 0, scale: 0.74, pile: { x: 0, z: -3.95, yaw: 0 }, play: { x: 0, z: -2, yaw: -0.03 } },
         star: { x: 1.95, z: -4.65, yaw: -0.12, scale: 0.74, pile: { x: 1.75, z: -3.85, yaw: -0.06 }, play: { x: 1.2, z: -1.6, yaw: -0.05 } },
       },
       lounge: {
         zuleika: { x: -1.68, z: -4.3, yaw: 0.14, scale: 0.8 },
-        hinami: { x: 0.05, z: -5.05, yaw: 0, scale: 0.74 },
+        nami: { x: 0.05, z: -5.05, yaw: 0, scale: 0.74 },
         star: { x: 1.74, z: -4.35, yaw: -0.14, scale: 0.76 },
       },
       guests: [
@@ -83,12 +83,12 @@ export function layoutFor(aspect: number): Layout {
     rz: 3.55,
     cast: {
       zuleika: { x: -4.15, z: -2.55, yaw: 0.3, scale: 1.04, pile: { x: -3.7, z: -2, yaw: 0.16 }, play: { x: -2.1, z: -0.55, yaw: 0.12 } },
-      hinami: { x: 0, z: -3.5, yaw: 0, scale: 0.96, pile: { x: 0, z: -2.42, yaw: 0 }, play: { x: 0, z: -0.95, yaw: -0.04 } },
+      nami: { x: 0, z: -3.5, yaw: 0, scale: 0.96, pile: { x: 0, z: -2.42, yaw: 0 }, play: { x: 0, z: -0.95, yaw: -0.04 } },
       star: { x: 4.15, z: -2.55, yaw: -0.3, scale: 1, pile: { x: 3.7, z: -2, yaw: -0.16 }, play: { x: 2.1, z: -0.55, yaw: -0.1 } },
     },
     lounge: {
       zuleika: { x: -2.12, z: -2.95, yaw: 0.16, scale: 1.1 },
-      hinami: { x: 0.62, z: -3.75, yaw: -0.04, scale: 0.93 },
+      nami: { x: 0.62, z: -3.75, yaw: -0.04, scale: 0.93 },
       star: { x: 3.12, z: -2.95, yaw: -0.2, scale: 1.02 },
     },
     guests: [

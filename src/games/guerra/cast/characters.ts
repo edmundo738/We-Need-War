@@ -1,6 +1,9 @@
+import type { Gesture } from '../stage/actor.ts';
 import { REST, type Face } from '../stage/face.ts';
 
-export type CharacterId = 'zuleika' | 'star' | 'hinami';
+export type CharacterId = 'zuleika' | 'star' | 'nami';
+/** Personagens ainda feitas de uma pintura só, com o rosto desenhado por cima. A Zuleika já tem camadas. */
+export type PaintedId = Exclude<CharacterId, 'zuleika'>;
 
 export type Mood =
   | 'idle' | 'smug' | 'laugh' | 'angry' | 'shocked' | 'sad' | 'crying'
@@ -22,10 +25,11 @@ export interface Character {
   readonly play: { readonly recall: number; readonly haste: number };
   /** Como o corpo se mexe. */
   readonly body: { readonly bounce: number; readonly sway: number; readonly calm: number };
-  readonly moods: Readonly<Record<Mood, Partial<Face>>>;
+  /** Como celebra quando é a última com cartas. */
+  readonly triumph: { readonly mood: Mood; readonly gesture: Gesture };
 }
 
-/** Expressões comuns. Cada personagem ajusta as suas à maneira dela. */
+/** Expressões comuns às personagens pintadas. Cada uma ajusta as suas à maneira dela. */
 const MOODS: Record<Mood, Partial<Face>> = {
   idle: {},
   smug: { lidL: 0.8, lidR: 0.8, squint: 0.5, browOne: 0.9, browTilt: 0.25, smirk: 1, smile: 0.35 },
@@ -55,20 +59,16 @@ export const CAST: Readonly<Record<CharacterId, Character>> = {
     name: 'Zuleika Zulu Zimbo',
     short: 'Zuleika',
     origin: 'Angola',
-    age: '20 a 22',
-    traits: 'Confiante, sarcástica, inteligente, sedutora',
-    motto: 'Vamos jogar? Ou tens medo?',
+    age: '20 a 24',
+    traits: 'Estratega, sarcástica, autoritária, implacável',
+    motto: 'Subestimas-me? Que erro delicioso.',
     color: '#e8b85c',
     voice: { pitch: 178, spread: 46, rate: 34 },
     play: { recall: 0.68, haste: 1 },
     body: { bounce: 1, sway: 1, calm: 1 },
-    moods: moods({
-      smug: { browOne: 1.3, lidL: 0.7, lidR: 0.85, smirk: 1.2 },
-      proud: { lidL: 0.4, lidR: 0.4, browOne: 0.7 },
-      flirt: { open: 0.12, smirk: 1 },
-      bored: { lidL: 0.35, lidR: 0.35, lookX: -0.6, smirk: -0.6 },
-    }),
+    triumph: { mood: 'proud', gesture: 'nod' },
   },
+  // Star é o nome por que todos a tratam; o nome verdadeiro é Frank.
   star: {
     id: 'star',
     name: 'Star White Bloom',
@@ -81,18 +81,12 @@ export const CAST: Readonly<Record<CharacterId, Character>> = {
     voice: { pitch: 268, spread: 92, rate: 44 },
     play: { recall: 0.45, haste: 0.78 },
     body: { bounce: 1.55, sway: 1.35, calm: 0.7 },
-    moods: moods({
-      smug: { tongue: 0.9, smile: 0.7 },
-      flirt: { tongue: 0.8, smile: 0.9, sparkle: 0.7 },
-      laugh: { open: 1.15, wide: 0.7 },
-      proud: { lidL: 1.1, lidR: 1.1, sparkle: 1, open: 0.35, smile: 0.9 },
-      bored: { wide: -0.6, smirk: 0.6 },
-    }),
+    triumph: { mood: 'laugh', gesture: 'hop' },
   },
-  hinami: {
-    id: 'hinami',
-    name: 'Hinami Senji',
-    short: 'Hinami',
+  nami: {
+    id: 'nami',
+    name: 'Nami Senji',
+    short: 'Nami',
     origin: 'Japão',
     age: '18 a 20',
     traits: 'Calma, inteligente, estratégica, provocadora',
@@ -101,19 +95,30 @@ export const CAST: Readonly<Record<CharacterId, Character>> = {
     voice: { pitch: 226, spread: 30, rate: 28 },
     play: { recall: 0.82, haste: 1.18 },
     body: { bounce: 0.6, sway: 0.8, calm: 1.5 },
-    moods: moods({
-      smug: { smirk: 0.7, smile: 0.5, lidL: 0.6, lidR: 0.6, blush: 0.2 },
-      laugh: { open: 0.55, wide: 0.45, smile: 1 },
-      angry: { open: 0, teeth: 0, wide: -0.1, smile: -1, gloom: 0.55, lidL: 0.7, lidR: 0.7 },
-      shocked: { open: 0.45, blush: 0.6 },
-      proud: { lidL: 0, lidR: 0, smile: 0.8 },
-      pout: { lookX: 0.9 },
-    }),
+    triumph: { mood: 'laugh', gesture: 'nod' },
   },
 };
 
-export const CHARACTERS: readonly CharacterId[] = ['zuleika', 'hinami', 'star'];
+const FACES: Readonly<Record<PaintedId, Readonly<Record<Mood, Partial<Face>>>>> = {
+  star: moods({
+    smug: { tongue: 0.9, smile: 0.7 },
+    flirt: { tongue: 0.8, smile: 0.9, sparkle: 0.7 },
+    laugh: { open: 1.15, wide: 0.7 },
+    proud: { lidL: 1.1, lidR: 1.1, sparkle: 1, open: 0.35, smile: 0.9 },
+    bored: { wide: -0.6, smirk: 0.6 },
+  }),
+  nami: moods({
+    smug: { smirk: 0.7, smile: 0.5, lidL: 0.6, lidR: 0.6, blush: 0.2 },
+    laugh: { open: 0.55, wide: 0.45, smile: 1 },
+    angry: { open: 0, teeth: 0, wide: -0.1, smile: -1, gloom: 0.55, lidL: 0.7, lidR: 0.7 },
+    shocked: { open: 0.45, blush: 0.6 },
+    proud: { lidL: 0, lidR: 0, smile: 0.8 },
+    pout: { lookX: 0.9 },
+  }),
+};
 
-export function faceOf(id: CharacterId, mood: Mood): Face {
-  return { ...REST, ...CAST[id].moods[mood] };
+export const CHARACTERS: readonly CharacterId[] = ['zuleika', 'nami', 'star'];
+
+export function faceOf(id: PaintedId, mood: Mood): Face {
+  return { ...REST, ...FACES[id][mood] };
 }

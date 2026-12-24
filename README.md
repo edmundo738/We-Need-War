@@ -3,7 +3,7 @@
 We Need War é o jogo. Lá dentro, à mesa, joga-se **GUERRA!**, um jogo de cartas de memória e sobrevivência.
 
 Esta versão traz a GUERRA! completa, de 2 a 10 jogadores. À tua frente sentam-se a **Zuleika Zulu Zimbo**, a
-**Star White Bloom** e a **Hinami Senji**; a partir de cinco juntam-se os gatos da casa. Joga-se em quatro salas:
+**Star White Bloom** e a **Nami Senji**; a partir de cinco juntam-se os gatos da casa. Joga-se em quatro salas:
 Tóquio neon, casino luxuoso, mansão anime e cidade urbana.
 
 ![Menu](docs/arte/capturas/menu.webp)

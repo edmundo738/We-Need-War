@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAST, faceOf, type Character, type CharacterId, type Mood } from '../cast/characters.ts';
+import { CAST, faceOf, type Character, type PaintedId, type Mood } from '../cast/characters.ts';
 import { RIGS } from '../cast/rigs.ts';
 import { contactShadow, type Actor, type Gaze, type Gesture } from './actor.ts';
 import { FacePainter, REST, type Face } from './face.ts';
@@ -100,7 +100,7 @@ export interface PuppetArt {
  * tronco, braços) e um rosto redesenhado a cada instante.
  */
 export class Puppet implements Actor {
-  readonly id: CharacterId;
+  readonly id: PaintedId;
   readonly character: Character;
   readonly root = new THREE.Group();
   readonly surface: THREE.Mesh;
@@ -140,12 +140,12 @@ export class Puppet implements Actor {
   #slumped = false;
   #tap = 0;
 
-  constructor(id: CharacterId, art: PuppetArt) {
+  constructor(id: PaintedId, art: PuppetArt) {
     this.id = id;
     this.character = CAST[id];
     this.#skin = art.skin.image as HTMLImageElement;
     this.#goal = faceOf(id, 'idle');
-    this.#seed = { zuleika: 1, star: 2, hinami: 3 }[id];
+    this.#seed = { star: 2, nami: 3 }[id];
     const { bounce, calm } = this.character.body;
     const k = 95 / calm;
     const c = 13 - bounce * 2.2;

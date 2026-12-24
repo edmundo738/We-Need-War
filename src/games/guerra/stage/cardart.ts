@@ -28,7 +28,7 @@ export const SUIT_STYLE: Readonly<Record<Suit, SuitStyle>> = {
 /** Quem empresta a cara a cada figura, e com que disposição em cada família. */
 const COURT: Readonly<Record<'J' | 'Q' | 'K', { who: CharacterId; moods: Readonly<Record<Suit, Mood>> }>> = {
   J: { who: 'star', moods: { hearts: 'flirt', diamonds: 'proud', clubs: 'laugh', spades: 'angry' } },
-  Q: { who: 'hinami', moods: { hearts: 'flirt', diamonds: 'smug', clubs: 'laugh', spades: 'bored' } },
+  Q: { who: 'nami', moods: { hearts: 'flirt', diamonds: 'smug', clubs: 'laugh', spades: 'bored' } },
   K: { who: 'zuleika', moods: { hearts: 'flirt', diamonds: 'proud', clubs: 'laugh', spades: 'smug' } },
 };
 

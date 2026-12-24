@@ -55,7 +55,7 @@ export function SetupPanel({ settings, onChange, onStart, onClose }: Editing & {
           {settings.players < 4
             ? `Tu e ${settings.players === 2 ? 'uma delas' : 'duas delas'}. ${settings.players === 2 ? 'As outras duas ficam' : 'A outra fica'} a comentar.`
             : settings.players === 4
-              ? 'Tu, a Zuleika, a Star e a Hinami.'
+              ? 'Tu, a Zuleika, a Star e a Nami.'
               : `Tu, as três e ${cats === 1 ? 'o gato da casa' : `${cats} gatos da casa`}: ${CAT_NAMES.slice(0, cats).join(', ')}.`}
         </p>
       </fieldset>

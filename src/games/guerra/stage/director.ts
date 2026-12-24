@@ -601,7 +601,7 @@ export class Director {
     stage.impact(0, 0, 0.8, GOLD);
     void stage.camera.go('pairs', 0.8);
     for (const id of this.#castPlaying()) {
-      this.#express(id, id === 'hinami' ? 'focus' : 'panic', 6);
+      this.#express(id, id === 'nami' ? 'focus' : 'panic', 6);
       stage.puppets[id].gesture('hop');
     }
     const speakers = this.#castPlaying();
@@ -1076,13 +1076,15 @@ export class Director {
     for (let i = 0; i < 7; i++) rain(i * 0.45);
     const champion = winners.map((id) => this.character(id)).find((id) => id !== null);
     if (won) {
-      this.#express('zuleika', 'pout', 30);
+      // Cada uma perde à sua maneira: a Zuleika engole, a Star desaba, a Nami toma nota.
+      this.#express('zuleika', 'crying', 30);
       this.#express('star', 'crying', 30);
-      this.#express('hinami', 'flirt', 30);
+      this.#express('nami', 'flirt', 30);
       this.#audienceSays('youChampion', 1);
     } else if (champion) {
-      this.#express(champion, 'laugh', 30);
-      stage.puppets[champion].gesture('hop');
+      const { mood, gesture } = CAST[champion].triumph;
+      this.#express(champion, mood, 30);
+      stage.puppets[champion].gesture(gesture);
       this.say(this.playerOf(champion)!, 'champion');
     } else {
       for (const id of winners) {
@@ -1126,7 +1128,12 @@ export class Director {
       const crowd = this.session.players.length > 6;
       void camera.visit(beside(0, 0.6, crowd ? 8 : 6.4), beside(0, crowd ? -2.05 : -1.5, 0), 48, seconds);
     }
-    else void camera.focus(beside(1.5, -0.3, 0), 0.32, seconds);
+    else {
+      // De frente para quem ganhou, com a cara no terço de cima. A classificação ocupa o outro lado.
+      const { yaw, scale } = this.stage.layout.cast[this.character(id)!];
+      const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+      void camera.visit(beside(sin * 5.7, 0, cos * 5.7), beside(cos * 1.35 * scale, -0.28 * scale, -sin * 1.35 * scale), 37, seconds);
+    }
   }
 
   // ---------- Transporte ----------
@@ -1238,7 +1245,8 @@ export class Director {
     if (!id) return 'idle';
     const { view } = this.#snapshot.shown;
     const player = view.players.find((other) => other.id === id)!;
-    if (player.place !== null && player.place !== 1) return 'sad';
+    if (player.place === 1) return 'smug';
+    if (player.place !== null) return 'sad';
     if (view.war && this.#contenders.includes(id) && view.war.winner === null) return 'focus';
     if (view.round && player.arsenalSize <= 3) return 'panic';
     if (view.round && player.arsenalSize >= 26) return 'smug';

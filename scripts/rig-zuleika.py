@@ -152,16 +152,24 @@ tuned[..., :3] *= gain
 muzzle = 1 - step(0.72, 1.0, np.hypot((X - 512) / 34, (Y - 309) / 41))
 tuned[..., :3] = tuned[..., :3] * (1 - muzzle[..., None]) + master * muzzle[..., None]
 head = cut(tuned, faceArea)
-layers['face'] = cut(head, 1 - np.clip(earMask, 0, 1))
-wide = [(360, 236), (424, 236), (426, 344), (396, 344), (366, 300)]
-# A pele entre a orelha e a face só aparece quando ela vira: em cima esbate-se no cabelo e escurece.
+# A pele entre a orelha e a face só aparece quando ela vira. Fica à sombra das tranças, no mesmo tom nas duas
+# peças, para não se notar onde uma acaba e a outra começa.
 D = np.abs(X - AXIS)
-temple = 1 - step(103, 113, D)
-veil = 1 - temple * (1 - step(238, 268, Y))
-ears = head.copy()
-ears[..., :3] *= (1 - 0.45 * temple * (1 - step(250, 300, Y)))[..., None]
-layers['earL'] = cut(ears, poly(wide) * (X < 440) * veil)
-layers['earR'] = cut(ears, poly(flip(wide)) * (X > 585) * veil)
+dusk = master[cheeks].mean(0) * 0.6
+edge = (step(90, 101, D) * (1 - step(322, 344, Y)))[..., None]
+head[..., :3] = head[..., :3] * (1 - edge) + dusk * edge
+# Raiz do cabelo na têmpora: escura até à orelha, igual nas duas peças.
+root = (step(93, 97, D) * (1 - step(236, 262, Y)))[..., None]
+soot = np.array([24, 24, 26], np.float32)
+head[..., :3] = head[..., :3] * (1 - root) + soot * root
+layers['face'] = cut(head, 1 - np.clip(earMask, 0, 1))
+gap = [(396, 246), (404, 240), (416, 244), (428, 256), (436, 276), (433, 312), (422, 328), (411, 344), (396, 344)]
+patch = [(399, 236), (440, 236), (440, 344), (420, 344), (415, 324), (409, 304), (404, 284), (401.5, 262)]
+behind = np.maximum(poly(patch, 0.8), poly(flip(patch), 0.8))[..., None]
+ears = tuned.copy()
+ears[..., :3] = ears[..., :3] * (1 - behind) + (dusk * (1 - root) + soot * root) * behind
+layers['earL'] = cut(ears, np.maximum(poly(earL), poly(gap)) * (X < 440))
+layers['earR'] = cut(ears, np.maximum(poly(flip(earL)), poly(flip(gap))) * (X > 585))
 
 # --- Corpo: pescoço prolongado por trás do queixo, braços até onde o casaco os tapa.
 torso = kBody.copy()
@@ -191,10 +199,10 @@ layers['body'] = torso
 # para o antebraço rodar enfiado na manga sem se ver o corte. A pose 0 serve os dois lados, espelhada.
 lapel = [(0, 540), (176, 540), (233, 578), (227, 592), (210, 621), (234, 646), (262, 678), (288, 717), (321, 656),
          (331, 686), (324, 706), (323, 735), (331, 768), (351, 803), (360, 840), (370, 890), (371, 901)]
-RIM0 = [(183, 952), (168, 951), (155, 949), (146, 944), (140, 930), (138, 915), (139, 902), (143, 890), (150, 879), (160, 869), (170, 862), (182, 857), (194, 855), (203, 857), (213, 862), (222, 867)]
-CUFF0 = RIM0 + [(214, 853), (205, 845), (190, 835), (178, 826), (160, 822), (140, 827), (120, 837), (104, 851), (93, 871), (87, 890), (86, 905), (88, 925), (95, 944), (103, 951), (125, 957), (145, 964), (158, 964), (175, 959)]
-HAND0 = [(371, 898), (385, 899.5), (400, 902.5), (412, 907), (424, 914), (436, 920.5), (450, 929), (470, 945), (490, 967), (501, 986), (505, 1000), (505, 1040), (183, 1040)]
-FORE0 = RIM0 + [(222, 864), (238, 872), (250, 872.5), (262, 875), (285, 881), (296, 886), (303, 892.5), (320, 896), (345, 897.5), *HAND0]
+RIM0 = [(178, 952.4), (168, 951.4), (153, 949.5), (144, 944), (138.5, 930), (137.5, 915), (139, 902), (143, 890), (150, 879), (160, 869), (170, 862), (182, 857), (194, 855), (203, 857), (213, 862), (222, 867)]
+CUFF0 = RIM0 + [(214, 853), (205, 845), (190, 835), (178, 826), (160, 822), (140, 827), (120, 837), (104, 851), (93, 871), (87, 890), (86, 905), (88, 925), (95, 944), (103, 951), (125, 957), (145, 964), (158, 963.5), (168, 960), (175, 955.5)]
+HAND0 = [(374, 903), (398, 904.8), (405, 908), (416, 913.6), (430, 921.8), (442, 928), (452, 933.4), (470, 946), (490, 967), (501, 986), (505, 1000), (505, 1040), (183, 1040)]
+FORE0 = RIM0 + [(222, 866.8), (238, 875.4), (242, 876.6), (250, 875.1), (260, 875.8), (274, 880.8), (288, 884), (296, 887.6), (302, 893.8), (318, 898.3), (341, 900.8), (360, 902.2), *HAND0]
 RIM1 = [(826, 686), (818, 694), (808, 702), (795, 710), (780, 716), (765, 721), (750, 723), (735, 724), (722, 722)]
 CUFF1 = RIM1 + [(718, 709), (711, 715), (707, 722), (707, 732), (710, 745), (714, 760), (717, 778), (721, 793), (730, 800), (745, 804.5), (765, 805.5), (785, 802.5), (805, 797.5),
                 (822, 789.5), (838, 778.5), (849, 769), (859, 758), (864, 748), (862, 738), (854, 722), (846, 700), (841, 687), (836, 677), (828, 673), (821, 675)]
@@ -249,7 +257,7 @@ def tuck(rgba, area, reach, line=5):
 def ruler(rgba):
     """A linha da mesa que o desenho traz não faz parte da personagem: apaga-a onde não há nada por cima nem por baixo."""
     a = rgba[..., 3]
-    lone = (np.roll(a, 8, 0) < 90) & (np.roll(a, -8, 0) < 90) & (Y > 911) & (Y < 923)
+    lone = (np.roll(a, 8, 0) < 90) & (np.roll(a, -8, 0) < 90) & (Y > 911) & (Y < 929)
     rgba[..., 3] = np.where(lone, 0, a)
     return rgba
 
@@ -270,6 +278,13 @@ parts = [
     arm(kPoint, [(797, 586), (830, 578), (1024, 560), (1024, 1040), (640, 1040), *[(x, y) for x, y in reversed(r) if y > 610]], (Y > 640) & (X < 800), FORE2, CUFF2, (648, 764)),
 ]
 for pose, (jacket, fore, cuff) in enumerate(parts):
+    if pose == 0:
+        # Esta mão levanta-se da mesa: a parte enfiada na manga leva o contorno do braço, para não espreitar.
+        low = 952.8 + (X - 184) * 0.04
+        above = (X > 198) & (X < 222) & (Y < 855.5 + (X - 195) * 0.42)
+        fore[..., 3] = np.where((X < 186) & (Y > low) | above, 0, fore[..., 3])
+        rim = (X < 186) & (Y > low - 2.2) & (Y <= low)
+        fore[..., :3] *= np.where(rim, 0.05, 1)[..., None]
     layers[f'jack{pose}'], layers[f'fore{pose}'], layers[f'cuff{pose}'] = jacket, fore, cuff
 
 # --- Cabelo: capa da frente, cortina de trás e tranças soltas endireitadas.
@@ -412,7 +427,7 @@ for name, right in (('L', False), ('R', True)):
     tall = fine[:, 1] - np.interp(fine[:, 0], *zip(*LINER))
     ink = np.array([12, 5, 16], np.float32)
     s[..., :3] = ink + 0.35 * np.minimum(s[..., :3], 40)
-    s[..., 3] = 255 * step(-0.6, 0.6, v + tall[None]) * (1 - step(0.3, 1.2, v)) * step(0, 0.03, np.linspace(0, 1, s.shape[1]))[None]
+    s[..., 3] = 255 * step(-0.6, 0.6, v + tall[None]) * (1 - step(0.3, 1.2, v))
     eye[f'lash{name}'] = s
     s = alongside(LOWER, EYE_N, 1.2, 3.4, EXTRA, right)
     fine, _ = spline(LOWER, s.shape[1])

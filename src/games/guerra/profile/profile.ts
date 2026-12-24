@@ -70,7 +70,9 @@ export function saveSettings(settings: Settings): void {
 
 export function loadHistory(): readonly MatchRecord[] {
   const list = read<MatchRecord[]>(HISTORY, []);
-  return Array.isArray(list) ? list : [];
+  if (!Array.isArray(list)) return [];
+  // Partidas guardadas antes de a Nami ter o nome certo. Sem isto apareceria duas vezes no ranking.
+  return list.map((match) => ({ ...match, standings: match.standings.map((seat) => (seat.name === 'Hinami' ? { ...seat, name: 'Nami' } : seat)) }));
 }
 
 export function recordMatch(match: MatchRecord): readonly MatchRecord[] {

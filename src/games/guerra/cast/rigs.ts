@@ -1,4 +1,4 @@
-import type { CharacterId } from './characters.ts';
+import type { PaintedId } from './characters.ts';
 
 /** Ponto na pintura original, de 1024 por 1024. */
 export type Point = readonly [x: number, y: number];
@@ -53,23 +53,7 @@ function eyes(axis: number, left: EyeRig): readonly [EyeRig, EyeRig] {
   ];
 }
 
-export const RIGS: Record<CharacterId, FaceRig> = {
-  zuleika: {
-    box: [392, 188, 242, 206],
-    eyes: eyes(513, {
-      inner: [484, 273], outer: [427, 258], wing: [406, 246], iris: [457, 262], radius: 15.5, up: 11, down: 8,
-    }),
-    brows: (() => {
-      const left: Point[] = [[491, 236], [462, 221], [438, 212], [414, 220]];
-      return [left, mirror(left, 513)] as const;
-    })(),
-    browWeight: [12, 9],
-    mouth: { center: [514, 351], half: 43, upper: 11, lower: 20, smile: 0.45 },
-    colors: {
-      lash: '#0d0608', white: '#f1dfe2', shade: '#6b3f63', iris: ['#2a1108', '#8a5416', '#c98a34'],
-      brow: '#2b1318', lip: ['#7d2430', '#a43a3c', '#2c0a14', '#ffd9cc'], blush: '#c0303f',
-    },
-  },
+export const RIGS: Record<PaintedId, FaceRig> = {
   star: {
     box: [392, 198, 246, 222],
     eyes: eyes(514, {
@@ -86,7 +70,7 @@ export const RIGS: Record<CharacterId, FaceRig> = {
       brow: '#5e2a26', lip: ['#c23a5a', '#df5072', '#3a0a1c', '#ffe3ea'], blush: '#e2384f',
     },
   },
-  hinami: {
+  nami: {
     box: [398, 208, 236, 212],
     eyes: eyes(516, {
       inner: [486, 299], outer: [429, 287], wing: [404, 279], iris: [457, 292], radius: 16, up: 13, down: 8,
