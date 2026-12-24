@@ -181,6 +181,15 @@ def shrink(path, by):
     return max(found, key=cv2.contourArea)[:, 0].astype(np.float32) if found else np.array(path)
 
 
+# ---------- Olhos ----------
+# Medidos no olho esquerdo do mestre já endireitado; o direito é o espelho.
+UPPER = [(389, 275), (396, 266), (405, 261), (416, 259), (427, 260), (437, 263), (444, 267), (451, 272)]
+LOWER = [(389, 275), (396, 288), (405, 296), (416, 301), (427, 302), (437, 300), (444, 295), (451, 272)]
+IRIS, IRIS_R = (421, 278), 18.6
+BROW = [(404, 244), (415, 239), (430, 236), (445, 236), (458, 240), (466, 244)]
+CREASE = [(395, 264), (405, 258), (420, 255), (435, 257), (445, 261), (450, 266)]
+BLUE, DEEP, GLOW = (np.array(c, np.float32) for c in ([196, 122, 40], [120, 66, 18], [230, 176, 86]))
+
 # ---------- Cabeça ----------
 
 # O queixo, medido no mestre: abaixo desta linha começa o pescoço.
@@ -188,17 +197,32 @@ JAW = [(372, 300), (378, 336), (390, 368), (408, 390), (432, 400), (462, 403), (
        (578, 376), (598, 352), (610, 322), (614, 300)]
 jaw = drawn['jaw'] = trace(JAW, reach=4, out=-1.8)
 skull = [(614, 300), (648, 288), (648, 120), (336, 120), (336, 288), (372, 300)]
-face = kBody.copy()
-# Queixo e faces do mestre, para o contorno ser o dele; a boca e o nariz ficam do corpo sem feições.
-cheeks = poly([(422, 292), (566, 292), (566, 424), (422, 424)], 10) * (1 - poly([(464, 352), (542, 352), (542, 390), (464, 390)], 8))
-cheeks *= step(292, 312, Y)
-cheeks *= poly(np.vstack([jaw, [(582, 292), (406, 292)]]), 0.5)
-face = mix(face, kMaster, cheeks)
+# A cara é a do mestre, com o sombreado e as sardas dele: a folha sem feições é mais clara 30 a 60 níveis e,
+# colada em retângulos, deixava uma faixa lisa na testa e costuras à vista. Só se apaga o que o motor anima.
+MOUTH = [(459, 370), (470, 372), (482, 372), (494, 371), (506, 370), (518, 370), (530, 369), (541, 367), (553, 363)]
+line, _ = spline(MOUTH, 200)
+face = kMaster.copy()
+skin = cv2.GaussianBlur(body[..., :3], (0, 0), 7)
+erase = np.zeros((S, S), np.float32)
+
+
+def gone(mask, feather=2.0):
+    """Troca a pintura por pele lisa, para o motor poder pôr lá uma peça sua sem ficarem duas."""
+    global erase
+    erase = np.maximum(erase, mask)
+
+
+# O globo dos olhos sai, a linha da pálpebra fica: é ela que dá o desenho do olho.
+for right in (False, True):
+    eye = np.array([*UPPER, *LOWER[::-1]], np.float32)
+    gone(poly(side_of(eye, right), 3.0), 1.4)
+# A sobrancelha sai: a peça do motor move-se, e a pintada ficava para trás a fazer uma segunda.
+for right in (False, True):
+    gone(poly(side_of([(396, 246), (430, 234), (466, 246), (466, 254), (430, 243), (396, 254)], right), 9.0), 2.6)
+# A boca também: as peças dos lábios põem-se por cima do que lá estava.
+gone(poly([(450, 356), (556, 350), (560, 372), (548, 392), (492, 400), (452, 390), (446, 370)], 6.0), 3.0)
+face[..., :3] = face[..., :3] * (1 - erase[..., None]) + skin * erase[..., None]
 face = cut(face, poly(np.vstack([jaw, skull]), 0.7))
-# Os aros de ouro estão pintados no mestre e não no corpo sem feições: entram na folha da cara, no sítio deles.
-for cx, cy, rx, ry in ((343, 352, 20, 30), (659, 383, 20, 30)):
-    e = np.hypot((X - cx) / rx, (Y - cy) / ry)
-    face = mix(face, kMaster, ((e > 0.66) & (e < 1.03)).astype(np.float32))
 layers['face'] = face
 
 # ---------- Corpo ----------
@@ -244,28 +268,19 @@ hole = poly([(400, 130), (584, 130), (596, 300), (588, 440), (492, 470), (398, 4
 curtain[..., :3] = curtain[..., :3] * (1 - hole * 0.9) + dark * hole * 0.9
 layers['curtain'] = curtain
 
-# ---------- Olhos ----------
-# Medidos no olho esquerdo do mestre já endireitado; o direito é o espelho.
-UPPER = [(389, 275), (396, 266), (405, 261), (416, 259), (427, 260), (437, 263), (444, 267), (451, 272)]
-LOWER = [(389, 275), (396, 288), (405, 296), (416, 301), (427, 302), (437, 300), (444, 295), (451, 272)]
-IRIS, IRIS_R = (421, 278), 18.6
-BROW = [(404, 244), (415, 239), (430, 236), (445, 236), (458, 240), (466, 244)]
-CREASE = [(395, 264), (405, 258), (420, 255), (435, 257), (445, 261), (450, 266)]
-BLUE, DEEP, GLOW = (np.array(c, np.float32) for c in ([196, 122, 40], [120, 66, 18], [230, 176, 86]))
-
 
 def lids(right):
     """Pálpebra já fechada por baixo: pele, vinco, sombra. O que é daqui não se mexe."""
     f = lambda path: side_of(path, right)
     area = [(384, 250), (404, 246), (426, 244), (448, 248), (458, 264), (456, 288), (444, 304), (416, 308), (396, 302), (386, 282)]
-    base = body[..., :3].copy()
+    base = master[..., :3].copy()
     fold = poly(f([(398, 262), *CREASE, (452, 270), (440, 264), (420, 260)]), 0.9)[..., None]
     base = base * (1 - fold * 0.5) + np.array([126, 158, 206], np.float32) * fold * 0.5
     shut = poly(f([*UPPER, *LOWER[::-1]]), 1.2)[..., None]
     base = base * (1 - shut * 0.5) + np.array([148, 178, 226], np.float32) * shut * 0.5
     ink = stroke(CREASE, [0.6, 1.6, 1.8, 1.6, 1.2, 0.4], right) * 0.9
     base = base * (1 - ink[..., None]) + INK * ink[..., None]
-    return np.dstack([base, 255 * np.maximum(poly(f(area), 3.5), ink)])
+    return np.dstack([base, 255 * np.maximum(poly(f(area), 1.6), ink)])
 
 
 layers['lidL'], layers['lidR'] = lids(False), lids(True)
@@ -311,10 +326,6 @@ def spark(x, y):
 
 loose['iris'], loose['white'], loose['spark'] = disc(112, iris), white((250, 246, 244), 14), disc(112, spark)
 
-# ---------- Boca ----------
-
-MOUTH = [(459, 370), (470, 372), (482, 372), (494, 371), (506, 370), (518, 370), (530, 369), (541, 367), (553, 363)]
-line, _ = spline(MOUTH, 200)
 loose['lipT'], loose['lipB'] = (lip(kMaster, line, 456, 556, up, down, (172, 194)) for up, down in ((9, 1.4), (0.6, 17)))
 loose['cave'], loose['clench'] = disc(128, inside(False)), disc(128, inside(True))
 
@@ -336,9 +347,15 @@ below = 1 - above
 capMask = np.clip(cv2.morphologyEx(above * solidart, cv2.MORPH_CLOSE, np.ones((9, 9))), 0, 1)
 cap = cut(kMaster, capMask)
 # Por baixo do gorro a cor continua: rodada a cabeça, não se vê o verde.
-under = cv2.GaussianBlur(cv2.dilate(capMask, np.ones((3, 3)), iterations=6), (0, 0), 6)
+# O que a chave do verde comeu por dentro do gorro (um brilho, um fio de cabelo) fecha-se, mas só por dentro:
+# alargar a opacidade para fora punha uma fita de pele sólida a sair do boné, que ao rodar a cabeça passava
+# pela testa como uma faixa clara. Era esse o defeito.
+solidcap = cv2.morphologyEx((cap[..., 3] > 40).astype(np.float32), cv2.MORPH_CLOSE, np.ones((15, 15)))
+cap[..., 3] = np.maximum(cap[..., 3], 255 * np.clip(solidcap * capMask, 0, 1))
+# Por baixo do gorro a cor continua: pinta-se navy no que está transparente e fica como reserva do filtro.
 backing = np.array([90, 46, 16], np.float32)
-cap = np.dstack([cap[..., :3] + backing * (1 - cap[..., 3:] / 255) * under[..., None], np.maximum(cap[..., 3], 255 * under)])
+under = cv2.GaussianBlur(cv2.dilate(capMask, np.ones((3, 3)), iterations=6), (0, 0), 6)
+cap[..., :3] = cap[..., :3] + backing * (1 - cap[..., 3:] / 255) * under[..., None]
 layers['cap'] = cap
 
 # As madeixas: os caracóis que caem à frente dos ombros, de cada lado da cara.
