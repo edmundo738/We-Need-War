@@ -6,7 +6,6 @@ import type { DemandChoice, PlayerId, PublicView } from '../engine/index.ts';
 import { forcedPlay, SPEEDS } from '../session/session.ts';
 import type { Director } from '../stage/director.ts';
 import type { Hands } from '../stage/hands.ts';
-import type { StageArt } from '../stage/stage.ts';
 import { Icon } from './icons.tsx';
 import { Anchored, Speech, SplashView } from './Overlay.tsx';
 import { Portrait } from './Portrait.tsx';
@@ -15,7 +14,6 @@ import { Sheet } from './Sheet.tsx';
 interface HudProps {
   readonly director: Director;
   readonly hands: Hands;
-  readonly art: StageArt;
   readonly sound: Sound;
   readonly onRules: () => void;
   readonly onSettings: () => void;
@@ -23,7 +21,7 @@ interface HudProps {
   readonly onLeave: () => void;
 }
 
-export function Hud({ director, hands, art, sound, onRules, onSettings, onAgain, onLeave }: HudProps) {
+export function Hud({ director, hands, sound, onRules, onSettings, onAgain, onLeave }: HudProps) {
   const state = useSyncExternalStore(director.subscribe, director.getSnapshot);
   const [leaving, setLeaving] = useState(false);
   const { session, stage } = director;
@@ -36,7 +34,7 @@ export function Hud({ director, hands, art, sound, onRules, onSettings, onAgain,
     return (
       <>
         {bubble && <Speech stage={stage} bubble={bubble} anchor={() => director.anchor(bubble.who)} />}
-        <Podium director={director} art={art} view={view} title={announcement.title} detail={announcement.detail} onAgain={onAgain} onLeave={onLeave} />
+        <Podium director={director} view={view} title={announcement.title} detail={announcement.detail} onAgain={onAgain} onLeave={onLeave} />
       </>
     );
   }
@@ -90,7 +88,7 @@ export function Hud({ director, hands, art, sound, onRules, onSettings, onAgain,
       </div>
 
       <Hint director={director} view={view} ready={ready} armed={state.armed} taken={state.taken.length} taps={hands.options.taps} />
-      {splash && <SplashView stage={stage} art={art} splash={splash} />}
+      {splash && <SplashView stage={stage} splash={splash} />}
       {leaving && (
         <Sheet title="Levantar da mesa?" onClose={() => setLeaving(false)}>
           <p>Esta partida perde-se e não entra no histórico.</p>
@@ -280,8 +278,8 @@ function Hint({ director, view, ready, armed, taken, taps }: { director: Directo
   );
 }
 
-function Podium({ director, art, view, title, detail, onAgain, onLeave }: {
-  director: Director; art: StageArt; view: PublicView; title: string; detail: string; onAgain: () => void; onLeave: () => void;
+function Podium({ director, view, title, detail, onAgain, onLeave }: {
+  director: Director; view: PublicView; title: string; detail: string; onAgain: () => void; onLeave: () => void;
 }) {
   const { session, stage } = director;
   const ranking = view.players.toSorted((a, b) => a.place! - b.place!);
@@ -294,7 +292,7 @@ function Podium({ director, art, view, title, detail, onAgain, onLeave }: {
         {ranking.map(({ id, place }) => (
           <li key={id} data-first={place === 1 || undefined} data-me={id === session.human || undefined}>
             <b>{place}.º</b>
-            {director.sitter(id) ? <Portrait stage={stage} art={art} sitter={director.sitter(id)} width={40} height={40} /> : <span className="you"><Icon name="crown" /></span>}
+            {director.sitter(id) ? <Portrait stage={stage} sitter={director.sitter(id)} width={40} height={40} /> : <span className="you"><Icon name="crown" /></span>}
             <span>{session.name(id)}</span>
           </li>
         ))}

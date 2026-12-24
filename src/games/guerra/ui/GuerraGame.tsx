@@ -13,7 +13,7 @@ import { Director, type Bubble } from '../stage/director.ts';
 import { Hands } from '../stage/hands.ts';
 import { Lounge } from '../stage/lounge.ts';
 import { seatPlayers } from '../stage/seating.ts';
-import { loadArt, Stage, type StageArt } from '../stage/stage.ts';
+import { loadArt, Stage } from '../stage/stage.ts';
 import { THEMES } from '../stage/themes.ts';
 import './guerra.css';
 import { Hud } from './Hud.tsx';
@@ -30,7 +30,6 @@ interface Match {
 
 interface World {
   readonly stage: Stage;
-  readonly art: StageArt;
 }
 
 export function GuerraGame({ onFinish, onExit }: MiniGameProps) {
@@ -64,7 +63,7 @@ export function GuerraGame({ onFinish, onExit }: MiniGameProps) {
         await stage.setTheme(latest.current.theme);
         if (gone) return;
         stage.start();
-        setWorld({ stage, art });
+        setWorld({ stage });
       } catch (error) {
         if (!gone) setFailure(error instanceof Error ? error.message : String(error));
       }
@@ -176,7 +175,6 @@ export function GuerraGame({ onFinish, onExit }: MiniGameProps) {
         <Hud
           director={match.director}
           hands={match.hands}
-          art={world.art}
           sound={sound}
           onRules={() => setPanel('rules')}
           onSettings={() => setPanel('settings')}

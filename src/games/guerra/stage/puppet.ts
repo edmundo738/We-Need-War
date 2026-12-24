@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CAST, faceOf, type Character, type CharacterId, type Mood } from '../cast/characters.ts';
 import { RIGS } from '../cast/rigs.ts';
+import { contactShadow, type Actor, type Gaze, type Gesture } from './actor.ts';
 import { FacePainter, REST, type Face } from './face.ts';
 import { clamp, drift, Spring } from './motion.ts';
 
@@ -89,12 +90,6 @@ const FRAGMENT = /* glsl */ `
   }
 `;
 
-/** Para onde a personagem está a olhar, visto por ela: x para a direita, y para cima. */
-export interface Gaze {
-  readonly x: number;
-  readonly y: number;
-}
-
 export interface PuppetArt {
   readonly skin: THREE.Texture;
   readonly rig: HTMLImageElement;
@@ -104,16 +99,18 @@ export interface PuppetArt {
  * Uma personagem com esqueleto: uma pintura deformada por ossos (cabeça, cabelo,
  * tronco, braços) e um rosto redesenhado a cada instante.
  */
-export class Puppet {
+export class Puppet implements Actor {
   readonly id: CharacterId;
   readonly character: Character;
   readonly root = new THREE.Group();
-  readonly mesh: THREE.Mesh;
+  readonly surface: THREE.Mesh;
+  readonly frames = { face: [514, 285, 400], eyes: [514, 278, 330] } as const;
   readonly reflection: THREE.Mesh;
   readonly material: THREE.ShaderMaterial;
   readonly #contact: THREE.Mesh;
   readonly #uniforms: Record<string, THREE.IUniform>;
   readonly #painter: FacePainter;
+  readonly #skin: HTMLImageElement;
   readonly #faceTexture: THREE.CanvasTexture;
   readonly #seed: number;
 
@@ -146,6 +143,7 @@ export class Puppet {
   constructor(id: CharacterId, art: PuppetArt) {
     this.id = id;
     this.character = CAST[id];
+    this.#skin = art.skin.image as HTMLImageElement;
     this.#goal = faceOf(id, 'idle');
     this.#seed = { zuleika: 1, star: 2, hinami: 3 }[id];
     const { bounce, calm } = this.character.body;
@@ -192,9 +190,9 @@ export class Puppet {
       uniforms: this.#uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: true,
     });
     const geometry = buildGeometry(art.rig);
-    this.mesh = new THREE.Mesh(geometry, this.material);
-    this.mesh.renderOrder = 4;
-    this.mesh.userData['puppet'] = id;
+    this.surface = new THREE.Mesh(geometry, this.material);
+    this.surface.renderOrder = 4;
+    this.surface.userData['puppet'] = id;
 
     // Reflexo no tampo: a mesma marioneta de pernas para o ar, só onde há mesa.
     const mirrored = this.material.clone();
@@ -209,18 +207,28 @@ export class Puppet {
     this.reflection.scale.y = -1;
     this.reflection.renderOrder = 2;
 
-    // Sombra dos braços pousados na mesa.
-    const contact = new THREE.Mesh(new THREE.PlaneGeometry(PUPPET_SIZE * 1.02, 0.9), contactMaterial());
-    contact.rotation.x = -Math.PI / 2;
-    contact.position.set(0, 0.006, 0.12);
-    contact.renderOrder = 3;
-    this.#contact = contact;
-    this.root.add(this.mesh, this.reflection, contact);
+    this.#contact = contactShadow(PUPPET_SIZE);
+    this.root.add(this.surface, this.reflection, this.#contact);
   }
 
-  /** Rosto já desenhado, para os retratos da interface. */
-  get face(): HTMLCanvasElement {
-    return this.#painter.canvas;
+  /** Pintura e rosto desse instante, na tela de 1024 px, para os retratos da interface. */
+  sketch(pen: CanvasRenderingContext2D): void {
+    const [x, y, w, h] = RIGS[this.id].box;
+    pen.drawImage(this.#skin, 0, 0);
+    pen.drawImage(this.#painter.canvas, x, y, w, h);
+  }
+
+  /** A mesma pintura com outra expressão, parada, para as figuras das cartas. */
+  still(mood: Mood): HTMLCanvasElement {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1024;
+    const pen = canvas.getContext('2d')!;
+    const rig = RIGS[this.id];
+    const painter = new FacePainter(rig);
+    painter.paint(faceOf(this.id, mood), 0.4);
+    pen.drawImage(this.#skin, 0, 0);
+    pen.drawImage(painter.canvas, ...rig.box);
+    return canvas;
   }
 
   get mood(): Mood {
@@ -258,7 +266,7 @@ export class Puppet {
   }
 
   /** Gestos: impulsos nas molas, por isso combinam-se com o que já estiver a acontecer. */
-  gesture(kind: 'nod' | 'shake' | 'slam' | 'hop' | 'recoil' | 'tap' | 'lean'): void {
+  gesture(kind: Gesture): void {
     const { bounce } = this.character.body;
     switch (kind) {
       case 'nod':
@@ -318,12 +326,12 @@ export class Puppet {
 
   /** Por baixo do queixo: os balões saem daqui e nunca tapam a cara. */
   chin(target: THREE.Vector3): THREE.Vector3 {
-    return this.mesh.localToWorld(target.set(this.#shiftX.value, PUPPET_SIZE * 0.545, 0.4));
+    return this.surface.localToWorld(target.set(this.#shiftX.value, PUPPET_SIZE * 0.545, 0.4));
   }
 
   /** Posição da boca no mundo. */
   head(target: THREE.Vector3): THREE.Vector3 {
-    return this.mesh.localToWorld(target.set(this.#shiftX.value, PUPPET_SIZE * 0.79, 0.4));
+    return this.surface.localToWorld(target.set(this.#shiftX.value, PUPPET_SIZE * 0.79, 0.4));
   }
 
   update(dt: number, time: number): void {
@@ -416,7 +424,7 @@ export class Puppet {
   }
 
   dispose(): void {
-    this.mesh.geometry.dispose();
+    this.surface.geometry.dispose();
     this.material.dispose();
     (this.reflection.material as THREE.Material).dispose();
     this.#faceTexture.dispose();
@@ -426,19 +434,6 @@ export class Puppet {
 function same(a: Face, b: Face): boolean {
   for (const key of Object.keys(a) as (keyof Face)[]) if (Math.abs(a[key] - b[key]) > 0.012) return false;
   return true;
-}
-
-function contactMaterial(): THREE.Material {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 32;
-  const pen = canvas.getContext('2d')!;
-  pen.filter = 'blur(6px)';
-  pen.fillStyle = '#05020a';
-  pen.beginPath();
-  pen.ellipse(64, 14, 48, 7, 0, 0, Math.PI * 2);
-  pen.fill();
-  return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.8, depthWrite: false });
 }
 
 /** Malha com os pesos dos ossos em cada vértice, lidos do mapa pintado. */

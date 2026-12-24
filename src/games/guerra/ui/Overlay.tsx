@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import type { Bubble, Splash } from '../stage/director.ts';
-import type { Stage, StageArt } from '../stage/stage.ts';
+import type { Stage } from '../stage/stage.ts';
 import { Portrait } from './Portrait.tsx';
 
 /** Prende um elemento a um ponto da cena. Move-se com a câmara, sem passar pelo React. */
@@ -56,7 +56,7 @@ export function Speech({ stage, bubble, anchor }: { stage: Stage; bubble: Bubble
 }
 
 /** Títulos de impacto. Na guerra, os olhos de quem vai combater atravessam o ecrã. */
-export function SplashView({ stage, art, splash }: { stage: Stage; art: StageArt; splash: Splash }) {
+export function SplashView({ stage, splash }: { stage: Stage; splash: Splash }) {
   const { kind, title, detail, faces, key } = splash;
   return (
     <div key={key} className="splash" data-kind={kind} aria-hidden="true">
@@ -64,7 +64,7 @@ export function SplashView({ stage, art, splash }: { stage: Stage; art: StageArt
         <div className="cutin" style={{ '--n': faces.length }}>
           {faces.map(({ id, sitter }, i) => (
             <div key={id} className="cutin-strip" style={{ '--i': i }}>
-              {sitter ? <Portrait stage={stage} art={art} sitter={sitter} crop="eyes" width={520} height={150} /> : <span className="cutin-you">Tu</span>}
+              {sitter ? <Portrait stage={stage} sitter={sitter} crop="eyes" width={520} height={150} /> : <span className="cutin-you">Tu</span>}
             </div>
           ))}
         </div>
@@ -72,7 +72,7 @@ export function SplashView({ stage, art, splash }: { stage: Stage; art: StageArt
       <div className="splash-words">
         {(kind === 'victory' || kind === 'out') && faces[0]?.sitter && (
           <div className="splash-face">
-            <Portrait stage={stage} art={art} sitter={faces[0].sitter} width={110} height={110} />
+            <Portrait stage={stage} sitter={faces[0].sitter} width={110} height={110} />
           </div>
         )}
         <div>

@@ -1,19 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { CAST } from '../cast/characters.ts';
-import { RIGS } from '../cast/rigs.ts';
+import type { Crop } from '../stage/actor.ts';
 import { catEyes, drawCat } from '../stage/guest.ts';
 import type { Sitter } from '../stage/seating.ts';
-import type { Stage, StageArt } from '../stage/stage.ts';
-
-type Crop = 'face' | 'eyes';
-
-/** Enquadramentos da pintura de 1024 px: x, y, largura. A altura vem do formato do retrato. */
-const CROPS: Record<Crop, readonly [number, number, number]> = { face: [514, 285, 400], eyes: [514, 278, 330] };
+import type { Stage } from '../stage/stage.ts';
 
 /** Retrato vivo: mostra a mesma cara que está sentada à mesa, com a expressão desse instante. */
-export function Portrait({ stage, art, sitter, crop = 'face', width, height }: {
+export function Portrait({ stage, sitter, crop = 'face', width, height }: {
   stage: Stage;
-  art: StageArt;
   sitter: Sitter | null;
   crop?: Crop;
   width: number;
@@ -35,23 +29,16 @@ export function Portrait({ stage, art, sitter, crop = 'face', width, height }: {
       return;
     }
     if (!character) return;
-    const [cx, cy, span] = CROPS[crop];
-    const [fx, fy, fw, fh] = RIGS[character].box;
     let wait = 0;
     const draw = (dt: number) => {
       wait -= dt;
       if (wait > 0) return;
       wait = 1 / 14;
-      const s = canvas.width / span;
-      pen.setTransform(1, 0, 0, 1, 0, 0);
-      pen.clearRect(0, 0, canvas.width, canvas.height);
-      pen.setTransform(s, 0, 0, s, canvas.width / 2 - cx * s, canvas.height / 2 - cy * s);
-      pen.drawImage(art.skins[character], 0, 0);
-      pen.drawImage(stage.puppets[character].face, fx, fy, fw, fh);
+      stage.portrait(character, crop, canvas);
     };
     draw(1);
     return stage.onFrame(draw);
-  }, [stage, art, character, cat, crop]);
+  }, [stage, character, cat, crop]);
 
   return (
     <canvas

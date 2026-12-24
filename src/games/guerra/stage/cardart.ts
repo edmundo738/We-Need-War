@@ -1,7 +1,5 @@
 import type { Card, Rank, Suit } from '../engine/index.ts';
-import { faceOf, type CharacterId, type Mood } from '../cast/characters.ts';
-import { RIGS } from '../cast/rigs.ts';
-import { FacePainter } from './face.ts';
+import type { CharacterId, Mood } from '../cast/characters.ts';
 
 /** Desenho das 52 cartas. Cada família tem cor e ornamento próprios; Ás e 7 têm um cartão à parte. */
 
@@ -36,7 +34,8 @@ const COURT: Readonly<Record<'J' | 'Q' | 'K', { who: CharacterId; moods: Readonl
 
 export interface CardPaintings {
   readonly back: CanvasImageSource;
-  readonly cast: Readonly<Record<CharacterId, CanvasImageSource>>;
+  /** Busto de uma personagem com uma expressão, numa tela quadrada. */
+  readonly bust: (who: CharacterId, mood: Mood) => CanvasImageSource;
 }
 
 type Pen = CanvasRenderingContext2D;
@@ -432,9 +431,7 @@ function paintCourt(pen: Pen, rank: 'J' | 'Q' | 'K', suit: Suit, art: CardPainti
   const { ink, neon, deep } = SUIT_STYLE[suit];
   const { who, moods } = COURT[rank];
   paper(pen, ink);
-  const rig = RIGS[who];
-  const painter = new FacePainter(rig);
-  painter.paint(faceOf(who, moods[suit]), 0.4);
+  const bust = art.bust(who, moods[suit]);
 
   const inset = 30;
   const half = (flip: boolean) => {
@@ -475,10 +472,8 @@ function paintCourt(pen: Pen, rank: 'J' | 'Q' | 'K', suit: Suit, art: CardPainti
     const oy = rank === 'K' ? 52 : 34;
     pen.shadowColor = 'rgba(10,4,18,.8)';
     pen.shadowBlur = 16;
-    pen.drawImage(art.cast[who], ox, oy, 1024 * scale, 1024 * scale);
+    pen.drawImage(bust, ox, oy, 1024 * scale, 1024 * scale);
     pen.shadowBlur = 0;
-    const [x, y, w, h] = rig.box;
-    pen.drawImage(painter.canvas, ox + x * scale, oy + y * scale, w * scale, h * scale);
     if (rank === 'K') crown(pen, W / 2 + 14, oy + 26, 44);
     if (rank === 'Q') crown(pen, W / 2 + 14, oy + 40, 26);
     pen.restore();
