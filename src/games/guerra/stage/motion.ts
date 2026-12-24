@@ -113,6 +113,17 @@ export class Spring {
   }
 }
 
+/**
+ * Quanto do caminho fazer num passo: 0 não anda, 1 chega logo. Com pressa infinita (a cabeça que segue
+ * os olhos sem esperar), um passo de zero segundos dava `0 × Infinity` — NaN — e o valor nunca mais voltava.
+ */
+export function approach(dt: number, rate: number): number {
+  if (!(dt > 0)) return 0;
+  if (rate === Infinity) return 1;
+  const step = 1 - Math.exp(-dt * rate);
+  return Number.isFinite(step) ? clamp(step) : 0;
+}
+
 /** Ruído suave e contínuo, entre -1 e 1. */
 export function drift(time: number, seed: number): number {
   return (

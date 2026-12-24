@@ -397,7 +397,9 @@ export class Stage {
     this.#last = performance.now();
     const loop = (now: number) => {
       this.#frame = requestAnimationFrame(loop);
-      const dt = Math.min(0.05, (now - this.#last) / 1000);
+      // Dois pedidos de quadro podem trazer o mesmo instante: um passo de zero segundos é válido, negativo não.
+      const step = (now - this.#last) / 1000;
+      const dt = Number.isFinite(step) ? Math.min(0.05, Math.max(0, step)) : 0;
       this.#last = now;
       this.#adapt(dt);
       this.step(dt);

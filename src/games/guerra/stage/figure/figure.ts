@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CALM, type Expression, type Manner } from '../../cast/acting.ts';
 import { CAST, type Character, type CharacterId, type Mood } from '../../cast/characters.ts';
-import { clamp, drift, Spring } from '../motion.ts';
+import { approach, clamp, drift, Spring } from '../motion.ts';
 import type { Actor, Gaze, Gesture } from '../actor.ts';
 import { contactShadow } from '../actor.ts';
 import { FIGURE_SIZE, FigureGeometry, restPose, type FigureRig, type Pose } from './geometry.ts';
@@ -366,12 +366,13 @@ export class Figure implements Actor {
       const wide = Math.random() < 0.25 ? large : small;
       this.#dart = { x: (Math.random() - 0.5) * wide * 2, y: (Math.random() - 0.5) * wide, at: time + rest + Math.random() * more };
     }
-    const seek = 1 - Math.exp(-dt * 24);
+    const seek = approach(dt, 24);
     const far = Math.abs(this.#gaze.x - this.#eyeX) + Math.abs(this.#gaze.y - this.#eyeY);
     if (manner.blink.turn && far > 0.75 && this.#blinkAt > 0.4) this.#blinkAt = 0.03;
     this.#eyeX += (this.#gaze.x + this.#dart.x - this.#eyeX) * seek;
     this.#eyeY += (this.#gaze.y + this.#dart.y - this.#eyeY) * seek;
-    const heed = 1 - Math.exp(-dt * manner.heed);
+    // A pressa pode ser infinita: a cabeça segue os olhos sem esperar. Um passo nulo não pode andar.
+    const heed = approach(dt, manner.heed);
     this.#heading.x += (clamp(this.#gaze.x, -1, 1) - this.#heading.x) * heed;
     this.#heading.y += (clamp(this.#gaze.y, -1, 1) - this.#heading.y) * heed;
     const chin = this.#arm === 1 ? 0.45 : 1;
@@ -403,6 +404,7 @@ export class Figure implements Actor {
     this.#face(dt, time);
     this.#uniforms['uGrey']!.value = this.#grey.update(dt);
     this.#uniforms['uFlash']!.value = clamp(this.#flash.update(dt));
+    this.#sane();
     this.#upload();
   }
 
@@ -521,6 +523,44 @@ export class Figure implements Actor {
     } else if (this.#mood === 'laugh') pose.open *= 0.72 + 0.28 * Math.sin(time * 17);
   }
 
+  /**
+   * Rede de segurança: um valor inválido num osso apagava a cara e o tronco até se recarregar a página,
+   * porque as molas nunca mais saíam do NaN. Aqui volta ao repouso no mesmo quadro e deixa aviso.
+   */
+  #sane(): void {
+    let bad = false;
+    for (const spring of [
+      this.#yaw, this.#pitch, this.#roll, this.#headY, this.#squash, this.#lean, this.#liftL, this.#liftR,
+      this.#tip, this.#whip, this.#curtain, this.#earring, this.#settle, this.#grey, this.#flash,
+    ]) {
+      if (Number.isFinite(spring.value) && Number.isFinite(spring.velocity) && Number.isFinite(spring.target)) continue;
+      spring.value = 0;
+      spring.velocity = 0;
+      spring.target = 0;
+      bad = true;
+    }
+    const rest = this.pose;
+    const fixed = restPose();
+    const fields = rest as unknown as Record<string, number>;
+    for (const key of Object.keys(fixed) as (keyof Pose)[]) {
+      if (typeof fixed[key] !== 'number') continue;
+      if (Number.isFinite(fields[key])) continue;
+      fields[key] = fixed[key] as number;
+      bad = true;
+    }
+    for (const [i, arm] of rest.arm.entries()) {
+      for (const field of ['alpha', 'angle', 'drop'] as const) {
+        if (Number.isFinite(arm[field])) continue;
+        arm[field] = fixed.arm[i]![field];
+        bad = true;
+      }
+    }
+    if (bad && !warned) {
+      warned = true;
+      console.warn('[guerra] a figura recebeu um valor inválido; voltou ao repouso nesse ponto.');
+    }
+  }
+
   #upload(): void {
     this.geometry.deform(this.pose);
     this.#mesh.getAttribute('position').needsUpdate = true;
@@ -543,6 +583,8 @@ export class Figure implements Actor {
   }
 }
 
+/** Já se avisou uma vez que uma figura apanhou um valor inválido. */
+let warned = false;
 /** Instante da troca de braço, na escala de `#swap`. */
 const CUT = 0.45;
 /** Quando a mão chega à mesa. */

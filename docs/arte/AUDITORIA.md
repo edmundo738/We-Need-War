@@ -34,12 +34,36 @@ Cada ponto diz de onde vem: **confirmado** (visto no código ou numa captura), *
 | Moldura vazia no título "Zuleika vence a guerra" | Confirmado | O primeiro retrato chegava um instante depois | Resolvido |
 | A cara do triunfo nunca se via: a fala da vitória apagava-a | Confirmado | Visto quadro a quadro com a Nami | Resolvido para as três: volta depois da fala, já no grande plano |
 | Olhos quase fechados quando outra ganha a guerra | Confirmado | A pálpebra de quem olha para baixo somava-se a uma cara triste | Resolvido com um limite. Medido quadro a quadro em 15 minutos de jogo e em duas guerras: a Zuleika só fecha os olhos a piscar, 175 ms no máximo. (A rir também os fecha, de propósito.) Uma captura ainda pode apanhar um piscar a meio |
+| "A Zuleika ficou só com as mangas e as mãos" | Confirmado | A cara, o cabelo e o tronco sumiam e não voltavam até recarregar a página. O mesmo aconteceu à Nami, enquanto ela ainda usava a maneira da Zuleika | Resolvido: `antes-depois-some.webp` |
 | "10.º lugar" sobreposto no telemóvel | Confirmado | Partidas de dez | Em aberto |
 | A sala "cidade" está abaixo das outras três | Confirmado | É desenhada em código; as outras são pinturas | Em aberto |
 | Som | Provável | Os níveis foram medidos, mas ninguém o ouviu | Em aberto |
 
 O que já estava bem e ficou: mesa com reflexo e sombra de contacto, cartas legíveis, câmara baixa no menu que sobe
 para a mesa, corte dos olhos na guerra.
+
+## O corpo que desaparecia (resolvido)
+
+A Zuleika ficava com as mangas e as mãos à mesa e mais nada. As peças que faltavam eram sempre as que passam pelo
+osso da cabeça — cara, tronco, cabelo, flor, brincos. As mangas, os antebraços e os punhos não passam por lá, e por
+isso ficavam.
+
+Causa: dois pedidos de quadro podem trazer o mesmo instante, e o passo desse quadro é de zero segundos. A Zuleika
+segue os olhos com pressa infinita (`heed: Infinity`), e `1 - exp(-0 × Infinity)` dá `NaN`. O rumo da cabeça ficava
+`NaN`, e como as molas multiplicam o erro em vez de o largarem, a figura ficava assim para sempre. A Star não sofre
+disto porque é uma pintura; a Nami só sofreu enquanto usava a maneira da Zuleika.
+
+Correcção: `approach(dt, pressa)` em `motion.ts` devolve 0 num passo nulo, 1 com pressa infinita e sempre um número
+entre 0 e 1. Ficou também uma rede de segurança em `figure.ts`: se algum valor da pose vier inválido, volta ao
+repouso no mesmo quadro e deixa aviso na consola, para não ser preciso recarregar.
+
+Como se provou: um quadro com passo nulo, cinco vezes, mais um passo negativo e um de um nanossegundo, num browser
+automático com quatro jogadores. Antes da correcção a Zuleika ficava sem cara e sem tronco; depois disso as três
+mantêm a cabeça no sítio, sem nenhum aviso na consola. Pixels: escondendo cada figura e comparando os quadros, a
+cabeça da Zuleika muda 30,5 de diferença média, a da Nami 39,5 e a da Star 65,7 — as três estão a ser desenhadas.
+O caso está em `tests/motion.test.ts` (7 testes novos, 172 no total) e reproduz-se com um `update(0)` na figura.
+
+![A Zuleika antes e depois](auditoria/antes-depois-some.webp)
 
 ## Antes e depois
 

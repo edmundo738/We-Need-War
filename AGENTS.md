@@ -65,5 +65,9 @@ percebe pelo código.
 - A partida cria-se no efeito de `GuerraGame.tsx`, depois de o menu se desmontar. Criá-la no clique deixa o menu limpar
   os objetos dela.
 - `art/star.webp` tem a pele corrigida à mão. O `prep-personagens.py` não a reproduz.
+- Uma personagem em camadas desaparece pela cara e pelo tronco — e não volta — quando um valor da pose vira `NaN`:
+  as molas nunca o largam. Aconteceu com um passo de zero segundos e a pressa infinita da Zuleika (`1 - exp(-0 × ∞)`).
+  Hoje `approach()` em `motion.ts` trata disso e `figure.ts` tem uma rede de segurança com aviso na consola. Um passo
+  de tempo vem sempre de `requestAnimationFrame`: nunca o uses às cegas, e nunca multipliques zero por infinito.
 - Num browser sem placa gráfica o WebGL é lento e as capturas expiram. O que resulta: relógio virtual em
   `performance.now`, `requestAnimationFrame` e `setTimeout`, sem desenhar nada até ao quadro que se quer capturar.
