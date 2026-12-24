@@ -69,5 +69,9 @@ percebe pelo código.
   as molas nunca o largam. Aconteceu com um passo de zero segundos e a pressa infinita da Zuleika (`1 - exp(-0 × ∞)`).
   Hoje `approach()` em `motion.ts` trata disso e `figure.ts` tem uma rede de segurança com aviso na consola. Um passo
   de tempo vem sempre de `requestAnimationFrame`: nunca o uses às cegas, e nunca multipliques zero por infinito.
+- Publicação: `.github/workflows/pages.yml` compila e publica em https://edmundo738.github.io/We-Need-War/. O
+  `vite.config.ts` usa `base: './'`, para o mesmo `dist` servir em qualquer pasta. O ambiente `github-pages` só aceita
+  publicações de `main` e o token das sessões não pode alterar essa regra: o fluxo publica pelo ambiente
+  `pre-visualizacao`. Se mudares o nome do ambiente, confirma que o endereço continua a publicar.
 - Num browser sem placa gráfica o WebGL é lento e as capturas expiram. O que resulta: relógio virtual em
   `performance.now`, `requestAnimationFrame` e `setTimeout`, sem desenhar nada até ao quadro que se quer capturar.

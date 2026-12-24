@@ -20,11 +20,12 @@ Tóquio neon, casino luxuoso, mansão anime e cidade urbana. Em **Rivais** conhe
 
 ## Jogar online
 
-O jogo publica-se sozinho no GitHub Pages a cada envio: **[jogar a GUERRA!](https://edmundo738.github.io/We-Need-War/)**.
+**[Jogar a GUERRA!](https://edmundo738.github.io/We-Need-War/)** — abre no browser, sem instalar nada. Funciona no
+computador e no telemóvel; com dedo, rato ou teclado.
 
-Se esse link ainda não abrir, falta ligar o Pages uma vez: em
-[Definições → Pages](https://github.com/edmundo738/We-Need-War/settings/pages) escolhe **Source: GitHub Actions**.
-A partir daí, o fluxo `.github/workflows/pages.yml` compila e publica em cada envio, sem mais nenhum passo.
+Cada envio para este repositório compila e publica o jogo em cerca de um minuto (`.github/workflows/pages.yml`).
+O ambiente `github-pages` do repositório só aceita publicações de `main`, por isso o trabalho deixa o endereço no
+ambiente `pre-visualizacao`, que aceita qualquer ramo.
 
 ## Correr
 
