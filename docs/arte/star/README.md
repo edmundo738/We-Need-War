@@ -74,13 +74,21 @@ abertura das pálpebras, e põe a íris por cima, que é a única parte que prec
 olho que foi pintado, e não um olho montado com formas geométricas — que era a razão de a cara parecer de outro
 traço.
 
+Os números têm de ser os da pintura, e é aí que se estraga tudo com facilidade. Medidos no mestre: a íris tem
+**12,2 px de raio** em (456,4, 269,5), o olho aberto acaba em **y 281** e a boca pintada vai de **x 474 a 560**.
+Com a íris a r19 e a abertura até y295 o olho lê-se como olho de boneca; com as tiras dos lábios esticadas até
+x424 e x599 as pontas caem no cabelo e desenham uma cunha escura de cada lado da boca.
+
+A sobrancelha sai da cara e volta como peça móvel, amostrada ao longo da própria linha pintada, para a expressão
+lhe mexer. Se ficasse também pintada na cara, o motor desenhava uma segunda por cima.
+
 ```bash
 pip install opencv-python-headless numpy
 python scripts/rig-star.py --qa /tmp/qa
 python scripts/qa-figura.py star /tmp/qa
 ```
 
-Sai `src/games/guerra/art/star/atlas.webp` (2048×1984, 642 KB) e `rig.json` (35 peças).
+Sai `src/games/guerra/art/star/atlas.webp` (2048×1984, 650 KB) e `rig.json` (35 peças).
 
 ### As medidas
 
