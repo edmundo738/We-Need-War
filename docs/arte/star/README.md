@@ -54,18 +54,25 @@ Usa o mesmo motor, mas não a mesma representação. Os números estão em `STAR
 
 ## Como é feita
 
-As pinturas vivem em `docs/arte/fonte/star/`, todas na tela de 1024 px, com fundo verde chapado:
+A pintura mestra vem da ficha do dono — não é uma interpretação nossa: cabelo longo ondulado, aros dourados à
+frente do cabelo, gargantilha com estrelas e pingente, top curto com a barriga à vista, casaco universitário fora
+dos ombros. As duas poses são geradas a partir dela, para o braço mudar sem a personagem mudar.
 
 | Ficheiro | O que é |
 | --- | --- |
-| `mestre.webp` | A pintura mestra: frente, mãos na mesa, boca fechada, olhos abertos |
-| `corpo-sem-feicoes.webp` | O mesmo corpo, careca e sem cara: dá a pele das pálpebras e o corpo |
-| `cabelo.webp` | O cabelo solto, para a cortina de trás |
-| `pose-queixo.webp` | Mão no queixo (pose 1) |
-| `pose-mao-aberta.webp` | Mão levantada, palma aberta (pose 2) |
+| `mestre.webp` | A pintura: frente, mãos na mesa, boné atrás, cara nivelada |
+| `pose-queixo.webp` | Mão no queixo, o cotovelo na mesa (pose 1) |
+| `pose-mao-aberta.webp` | Palma aberta ao lado do ombro (pose 2) |
 
-O guião `scripts/rig-star.py` recorta o verde, separa as camadas, tapa o que estava escondido, arruma tudo num atlas
-de 2048 px de largo e escreve as medidas que o motor lê:
+Ao contrário da Zuleika e da Nami, **não há folhas `corpo-sem-feicoes` nem `cabelo`**. A pele que o motor precisa
+sai do próprio mestre: as sobrancelhas, a boca e a íris são tapadas com pele copiada de 13, 26 e 9 px ao lado, na
+mesma pintura, com o mesmo sombreado e as mesmas sardas. A interpolação de buracos grandes deixava uma mancha
+acinzentada — foi o que se viu na primeira tentativa — e duas pinturas diferentes coladas dão sempre costura.
+
+O olho também é o da pintura. O motor estica uma janela do mestre (o olho já desenhado, com pestanas) sobre a
+abertura das pálpebras, e põe a íris por cima, que é a única parte que precisa de se mexer. Assim a Star tem o
+olho que foi pintado, e não um olho montado com formas geométricas — que era a razão de a cara parecer de outro
+traço.
 
 ```bash
 pip install opencv-python-headless numpy
@@ -73,18 +80,12 @@ python scripts/rig-star.py --qa /tmp/qa
 python scripts/qa-figura.py star /tmp/qa
 ```
 
-Sai `src/games/guerra/art/star/atlas.webp` (2048×1664, 516 KB) e `rig.json` (35 peças, 5 000 e poucos vértices).
-`--grid /tmp/qa` grava as pinturas com uma grelha de 16 px, que é como as coordenadas foram lidas à mão.
+Sai `src/games/guerra/art/star/atlas.webp` (2048×1984, 642 KB) e `rig.json` (35 peças).
 
-### Duas coisas que só acontecem com ela
+### As medidas
 
-1. **A cara estava torta.** Na pintura, os olhos distavam 20 px em altura e a boca subia para o lado. As pálpebras
-   são pintadas, mas o motor assenta os olhos numa linha só, e uma cara pintada torta nunca fecharia bem. `level()`
-   desfaz a inclinação com um cisalhamento suave que se esvai antes do queixo: a cara endireita, o cabelo e o corpo
-   ficam onde estavam. As pinturas originais não são alteradas — o endireitamento acontece dentro do guião.
-2. **O boné encosta ao topo da tela.** A pintura dela está mais alta no enquadramento do que as outras duas, e o
-   cimo do boné toca no primeiro pixel. Por isso o salto dela (`hop`) sobe menos a cabeça do que subiria de outra
-   forma: acima disso o boné saía pelo topo. É a única peça que a verificação manda refazer, e é por causa disto.
+`scripts/medir-star.py` lê o mestre e imprime onde estão os olhos, a boca, o queixo, a risca do cabelo, a
+gargantilha e as mãos, e grava `/tmp/s/medidas.png` com tudo marcado. As constantes do `rig-star.py` saem daí.
 
 ## Limites, ditos antes de os perguntarem
 
@@ -92,6 +93,7 @@ Sai `src/games/guerra/art/star/atlas.webp` (2048×1664, 516 KB) e `rig.json` (35
 - Cerca de 30° de rotação de cabeça. Mais do que isso, as camadas de trás começam a aparecer.
 - Três poses de braço, trocadas de uma vez. Não há cotovelos a dobrar: o braço muda de pintura.
 - A mão esquerda é sempre a mesma nas três poses; só a direita muda.
+- O olho não abre e fecha como o das outras duas: o branco é pintura. A pálpebra fecha por cima, mas o olho em si não roda tanto.
 - Um braço de cada vez: as duas mãos nunca se cruzam.
 - O cabelo dela não abana ao ritmo da Nami nem da Zuleika: são caracóis, e ficam onde estão.
 - A boca aberta usa a mesma textura interior das outras duas (dentes cerrados ou língua). Não há lábios a modelar.

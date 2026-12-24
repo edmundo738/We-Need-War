@@ -1,5 +1,5 @@
-"""Constrói o esqueleto da Star: separa as pinturas em camadas, tapa o que estava escondido, arruma tudo num
-atlas e escreve as medidas que o motor lê.
+"""Constrói o esqueleto da Star: separa a pintura em camadas, tapa o que estava escondido, arruma tudo num atlas e
+escreve as medidas que o motor lê.
 
     pip install opencv-python-headless numpy
     python scripts/rig-star.py [--qa pasta] [--grid pasta]
@@ -7,19 +7,21 @@ atlas e escreve as medidas que o motor lê.
 Lê docs/arte/fonte/star/*.webp e escreve src/games/guerra/art/star/atlas.webp e rig.json. O que é comum às
 personagens está em `figura.py`.
 
-A cara da Star está pintada com a cabeça ligeiramente inclinada (os olhos distavam 20 px em altura). Como as
-pálpebras pintadas não podem ser simétricas e o motor assenta os olhos numa linha só, `level` desfaz a inclinação
-com um cisalhamento suave que se esvai antes de chegar ao queixo e ao cabelo. As pinturas em
-docs/arte/fonte/star/ não são alteradas. Ela é a única das três com o cabelo a fazer a silhueta em todo o lado:
-por isso as madeixas da frente são três de cada lado, e não uma.
+A Star é refeita de raiz a partir da ficha que o dono mandou: cabelo longo ondulado, aros à frente do cabelo,
+gargantilha com estrelas e pingente, top curto com a barriga à vista, casaco universitário fora dos ombros. Ao
+contrário das outras duas, o mestre dela não está inclinado, por isso não há `level`: a cara é usada tal como está
+pintada. O cabelo cai à frente dos ombros e é ele que faz a silhueta, de cima abaixo.
 """
+import os
+
 import figura
 from figura import *
 
-AXIS = 492.0
-"""Eixo da cara depois de endireitada: o meio dos dois olhos."""
-SHEAR = 0.138
-"""Quanto se levanta a cara por pixel de distância ao eixo (a inclinação medida na pintura)."""
+AXIS = 512.0
+"""Eixo da cara: o meio dos dois olhos."""
+
+if True:
+    SHEAR = 0.0
 
 
 def load(name):
@@ -31,10 +33,7 @@ def flip(points):
 
 
 def level(image):
-    """Desfaz a inclinação da cara: mexe só dentro da elipse da cara, e cada vez menos até à borda."""
-    inside = np.hypot((X - AXIS) / 178, (Y - 292) / 200)
-    weight = 1 - step(0.72, 1.18, inside)
-    return cv2.remap(image, X, Y - SHEAR * (X - AXIS) * weight, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    return image
 
 
 def solid(image):
@@ -52,11 +51,9 @@ def mix(under, over, mask):
 
 
 def blob(mask, seed, grow=3):
-    """A mancha da máscara onde cai o ponto, engrossada para chegar ao meio da linha preta.
-
-    Se o ponto cair numa linha preta, vai para o pixel mais próximo que seja da mancha."""
+    """A mancha da máscara onde cai o ponto, engrossada para chegar ao meio da linha preta."""
     if not mask[seed[1], seed[0]]:
-        ys, xs = np.nonzero(mask)
+        ys, xs = np.where(mask)
         assert len(xs), seed
         k = int(np.argmin((xs - seed[0]) ** 2 + (ys - seed[1]) ** 2))
         seed = (int(xs[k]), int(ys[k]))
@@ -70,15 +67,6 @@ def rim_of(mask, eps=1.6):
     """Contorno exterior de uma mancha, já simplificado: serve de caminho para `snap`."""
     found, _ = cv2.findContours((mask > 0.5).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     return max(found, key=cv2.contourArea)[:, 0].astype(np.float32)
-
-
-def paint(image, mask, color, edge=None):
-    """Pinta uma cor chapada dentro da máscara, com contorno escuro opcional."""
-    out = mix(image, np.dstack([np.zeros((S, S, 3), np.float32) + color, np.full((S, S), 255, np.float32)]), mask)
-    if edge is not None:
-        line = np.clip(mask - cv2.erode((mask > 0.5).astype(np.uint8), np.ones((3, 3)), iterations=2).astype(np.float32), 0, 1)
-        out = mix(out, np.dstack([np.zeros((S, S, 3), np.float32) + edge, np.full((S, S), 255, np.float32)]), line)
-    return out
 
 
 def grid(image, path):
@@ -95,15 +83,15 @@ def grid(image, path):
     print(path)
 
 
-master, body, hair = level(load('mestre')), level(load('corpo-sem-feicoes')), load('cabelo')
-chin, palm = load('pose-queixo'), load('pose-mao-aberta')
-kMaster, kBody, kChin, kPalm = map(solid, (master, body, chin, palm))
+master = load('mestre')
+kMaster = solid(master)
 layers = {}   # nome -> BGRA na tela do mestre
 loose = {}    # peças sem lugar próprio, que o motor põe ao longo de uma linha
 INK = np.array([10, 8, 8], np.float32)
 trace = lambda path, image=master, **how: snap(path, lum(image), **how)
 drawn = {}
 side_of = lambda path, right: flip(path) if right else path
+
 
 def stroke(path, width, right, soft=0.45):
     """Traço de pincel: um risco ao longo da curva, com a grossura dada ao longo dela."""
@@ -118,15 +106,6 @@ def stroke(path, width, right, soft=0.45):
     return 1 - step(-soft, soft, far)
 
 
-
-if __name__ == '__main__' and '--grid' in sys.argv:
-    import os
-    where = sys.argv[sys.argv.index('--grid') + 1]
-    os.makedirs(where, exist_ok=True)
-    for name, image in (('mestre', master), ('corpo', body), ('cabelo', hair)):
-        grid(image, f'{where}/{name}.png')
-    sys.exit()
-
 def tidy(path, rim, image, **how):
     """Contorno fechado da mão, puxado para a linha e afastado 1,2 px para a levar inteira."""
     p = np.array([*path, *rim], np.float32)
@@ -140,38 +119,6 @@ def seal(rgba):
     return np.dstack([bleed(rgba)[..., :3], np.maximum(rgba[..., 3], whole)])
 
 
-def limb(rgba, sleeve, hand, opening, lip, under, behind=None):
-    """Devolve manga, antebraço e boca da manga.
-
-    `sleeve`: máscara da manga. `hand`: contorno do antebraço com a mão. `opening`: o vão da manga, que leva forro até
-    onde a mão o tapava. `lip`: a tira da frente da manga, que volta a passar por cima do braço. `under`: pixels de
-    braço escondidos por baixo dela. `behind`: manga pintada de novo atrás do braço, para quando ele chega ou sai."""
-    arm = poly(hand, 0.6)
-    # No cimo do ombro o cabelo de trás espreita: ali vale o contorno do corpo sem cabelo.
-    cloth = cut(rgba, sleeve * np.where(Y < 516, kBody[..., 3] / 255, 1))
-    inside = poly(opening, 0.7)
-    # Sem o braço, o pano continua um pouco por baixo dele; dentro do vão há forro, com contorno.
-    cloth[..., 3] *= 1 - np.clip(cv2.dilate(arm, np.ones((3, 3))), 0, 1)
-    # Riscos soltos do contorno do braço que ficaram do lado de fora.
-    _, label, stats, _ = cv2.connectedComponentsWithStats((cloth[..., 3] > 30).astype(np.uint8))
-    cloth[..., 3] *= cv2.dilate((stats[:, 4] > 400).astype(np.uint8)[label] * (label > 0).astype(np.uint8), np.ones((3, 3)))
-    cloth = seal(tuck(cloth, hand, 8, 4) if behind is None else mix(behind, cloth, cloth[..., 3] / 255))
-    cloth[..., 3] *= np.clip(sleeve + inside, 0, 1)
-    rim = inside * (1 - poly(shrink(opening, 2), 0.7))
-    # Por baixo da boca da manga o forro continua mais dois pixels: com as duas bordas no mesmo sítio via-se o fundo.
-    beyond = np.clip(cv2.dilate(inside, np.ones((5, 5))) * poly(lip, 0) - inside, 0, 1)
-    rim = np.clip(rim + beyond, 0, 1)
-    lining = np.dstack([LINING * (1 - rim[..., None]) + INK * rim[..., None], np.full((S, S), 255, np.float32)])
-    cloth = mix(cloth, lining, np.clip(inside + beyond, 0, 1) * np.clip(cv2.dilate(arm, np.ones((3, 3)), iterations=4), 0, 1))
-    fore = seal(tuck(cut(rgba, arm), shrink(lip, 2), under, 4))
-    if under < 8:
-        # O braço levantado roda e descobre o que tinha escondido: um pixel de contorno e depois forro, nunca pele.
-        ink = np.clip(cv2.dilate(arm, np.ones((3, 3))), 0, 1)[..., None]
-        skin = arm[..., None]
-        fore[..., :3] = fore[..., :3] * skin + (INK * ink + LINING * (1 - ink)) * (1 - skin)
-    return cloth, fore, cut(rgba, poly(lip, 0.7))
-
-
 def shrink(path, by):
     """O mesmo polígono, encolhido `by` pixels."""
     m = np.zeros((S, S), np.uint8)
@@ -181,114 +128,182 @@ def shrink(path, by):
     return max(found, key=cv2.contourArea)[:, 0].astype(np.float32) if found else np.array(path)
 
 
+def limb(rgba, sleeve, hand, opening, lip, under, behind=None):
+    """Devolve manga, antebraço e boca da manga.
+
+    `sleeve`: máscara da manga. `hand`: contorno do antebraço com a mão. `opening`: o vão da manga, que leva forro até
+    onde a mão o tapava. `lip`: a tira da frente da manga, que volta a passar por cima do braço. `under`: pixels de
+    braço escondidos por baixo dela. `behind`: manga pintada de novo atrás do braço, para quando ele chega ou sai."""
+    arm = poly(hand, 0.6)
+    cloth = cut(rgba, sleeve)
+    inside = poly(opening, 0.7)
+    cloth[..., 3] *= 1 - np.clip(cv2.dilate(arm, np.ones((3, 3))), 0, 1)
+    _, label, stats, _ = cv2.connectedComponentsWithStats((cloth[..., 3] > 30).astype(np.uint8))
+    cloth[..., 3] *= cv2.dilate((stats[:, 4] > 400).astype(np.uint8)[label] * (label > 0).astype(np.uint8), np.ones((3, 3)))
+    cloth = seal(tuck(cloth, hand, 8, 4) if behind is None else mix(behind, cloth, cloth[..., 3] / 255))
+    cloth[..., 3] *= np.clip(sleeve + inside, 0, 1)
+    rim = inside * (1 - poly(shrink(opening, 2), 0.7))
+    beyond = np.clip(cv2.dilate(inside, np.ones((5, 5))) * poly(lip, 0) - inside, 0, 1)
+    rim = np.clip(rim + beyond, 0, 1)
+    lining = np.dstack([LINING * (1 - rim[..., None]) + INK * rim[..., None], np.full((S, S), 255, np.float32)])
+    cloth = mix(cloth, lining, np.clip(inside + beyond, 0, 1) * np.clip(cv2.dilate(arm, np.ones((3, 3)), iterations=4), 0, 1))
+    fore = seal(tuck(cut(rgba, arm), shrink(lip, 2), under, 4))
+    if under < 8:
+        ink = np.clip(cv2.dilate(arm, np.ones((3, 3))), 0, 1)[..., None]
+        skin = arm[..., None]
+        fore[..., :3] = fore[..., :3] * skin + (INK * ink + LINING * (1 - ink)) * (1 - skin)
+    return cloth, fore, cut(rgba, poly(lip, 0.7))
+
+
+# ---------- As folhas que faltam, tiradas do próprio mestre ----------
+# Não há aqui folha "sem feições" gerada à parte: a pele sai do mestre com os olhos, as sobrancelhas e a boca
+# tapados por interpolação. É a mesma pele, o mesmo sombreado e as mesmas sardas, e nunca há costura entre duas
+# pinturas diferentes.
+
+EYE_L = [(416, 262), (430, 252), (450, 248), (470, 251), (490, 258), (504, 268), (516, 280),
+         (506, 292), (488, 300), (466, 303), (444, 300), (426, 292), (414, 276)]
+BROW_L = [(418, 268), (438, 250), (462, 242), (486, 244), (508, 252), (520, 264),
+          (516, 272), (502, 262), (482, 255), (460, 254), (438, 262), (424, 276)]
+
+
+def unfeatured(image):
+    """A pele do mestre sem olhos, sobrancelhas nem boca."""
+    holes = np.zeros((S, S), np.uint8)
+    for right in (False, True):
+        cv2.fillPoly(holes, [np.round(side_of(EYE_L, right)).astype(np.int32)], 1)
+        cv2.fillPoly(holes, [np.round(side_of(BROW_L, right)).astype(np.int32)], 1)
+    cv2.fillPoly(holes, [np.round([(458, 360), (566, 360), (570, 386), (512, 398), (458, 386)]).astype(np.int32)], 1)
+    holes = cv2.dilate(holes, np.ones((3, 3)), iterations=2)
+    out = cv2.inpaint(image.astype(np.uint8), holes, 6, cv2.INPAINT_TELEA)
+    return out.astype(np.float32)
+
+
+body = unfeatured(master)
+kBody = solid(body)
+chin, palm = load('pose-queixo'), load('pose-mao-aberta')
+palm = cv2.flip(palm, 1)   # na folha da palma a mão levantada está do lado esquerdo; o motor quer a direita
+kChin, kPalm = solid(chin), solid(palm)
+
+LINING = np.array([34, 20, 62], np.float32)
+
 # ---------- Olhos ----------
-# Medidos no olho esquerdo do mestre já endireitado; o direito é o espelho.
-UPPER = [(389, 275), (396, 266), (405, 261), (416, 259), (427, 260), (437, 263), (444, 267), (451, 272)]
-LOWER = [(389, 275), (396, 288), (405, 296), (416, 301), (427, 302), (437, 300), (444, 295), (451, 272)]
-IRIS, IRIS_R = (421, 278), 18.6
-BROW = [(404, 244), (415, 239), (430, 236), (445, 236), (458, 240), (466, 244)]
-CREASE = [(395, 264), (405, 258), (420, 255), (435, 257), (445, 261), (450, 266)]
+# Medidos no mestre: a íris esquerda em (458, 278), o direito é o espelho.
+UPPER = [(424, 280), (432, 266), (444, 258), (458, 255), (472, 258), (484, 264), (494, 272), (500, 280)]
+LOWER = [(424, 280), (432, 291), (444, 297), (458, 299), (472, 297), (484, 292), (494, 285), (500, 280)]
+IRIS, IRIS_R = (458, 277), 21.5
+BROW = [(430, 258), (448, 248), (468, 244), (490, 247), (508, 254), (518, 262)]
+CREASE = [(418, 268), (432, 258), (450, 252), (470, 254), (488, 261), (502, 270)]
 BLUE, DEEP, GLOW = (np.array(c, np.float32) for c in ([196, 122, 40], [120, 66, 18], [230, 176, 86]))
 
 # ---------- Cabeça ----------
-
 # O queixo, medido no mestre: abaixo desta linha começa o pescoço.
-JAW = [(372, 300), (378, 336), (390, 368), (408, 390), (432, 400), (462, 403), (492, 403), (524, 400), (552, 391),
-       (578, 376), (598, 352), (610, 322), (614, 300)]
+JAW = [(378, 392), (388, 412), (402, 428), (420, 440), (444, 448), (472, 452), (512, 453), (552, 452),
+       (580, 448), (604, 440), (622, 428), (636, 412), (646, 392)]
 jaw = drawn['jaw'] = trace(JAW, reach=4, out=-1.8)
-skull = [(614, 300), (648, 288), (648, 120), (336, 120), (336, 288), (372, 300)]
-# A cara é a do mestre, com o sombreado e as sardas dele: a folha sem feições é mais clara 30 a 60 níveis e,
-# colada em retângulos, deixava uma faixa lisa na testa e costuras à vista. Só se apaga o que o motor anima.
-MOUTH = [(459, 370), (470, 372), (482, 372), (494, 371), (506, 370), (518, 370), (530, 369), (541, 367), (553, 363)]
+skull = [(646, 392), (668, 372), (668, 150), (356, 150), (356, 372), (378, 392)]
+MOUTH = [(466, 374), (484, 370), (500, 368), (512, 367), (528, 368), (542, 370), (558, 374)]
 line, _ = spline(MOUTH, 200)
+
+# A cara é a do mestre, com o sombreado, as sardas, as pestanas e o nariz dele. Não se reconstrói o olho: as
+# pestanas e o branco do olho são os da pintura, e só a íris sai — é o que o motor tem de poder mover. O buraco
+# da íris enche-se com o branco que a rodeia, por interpolação. A sobrancelha e a boca saem pelos mesmos motivos:
+# o motor move-as e a pintada ficava para trás a fazer uma segunda.
+iris_hole = np.zeros((S, S), np.uint8)
+for right in (False, True):
+    cv2.circle(iris_hole, (int(2 * AXIS - IRIS[0]) if right else IRIS[0], IRIS[1]), 26, 1, -1)
+
+def clone(face, mask, dy=0, dx=0):
+    """Enche uma zona com pele copiada de outro sítio da mesma pintura, em vez de inventar cor.
+
+    A interpolação de buracos grandes deixa uma mancha acinzentada, e a pele pintada não é lisa: tem sombreado,
+    sardas e brilho. Copiar de 12 px acima é a mesma pele, com a mesma luz.
+    """
+    m = cv2.GaussianBlur(mask, (0, 0), 2.2)[..., None]
+    src = np.roll(master, (dy, dx), axis=(0, 1))
+    face[..., :3] = face[..., :3] * (1 - m) + src[..., :3] * m
+    return face
+
+
 face = kMaster.copy()
-skin = cv2.GaussianBlur(body[..., :3], (0, 0), 7)
-erase = np.zeros((S, S), np.float32)
-
-
-def gone(mask, feather=2.0):
-    """Troca a pintura por pele lisa, para o motor poder pôr lá uma peça sua sem ficarem duas."""
-    global erase
-    erase = np.maximum(erase, mask)
-
-
-# O globo dos olhos sai, a linha da pálpebra fica: é ela que dá o desenho do olho.
+# A sobrancelha pintada sai: o motor move a dele, e a pintada ficava para trás a fazer uma segunda.
+brows = np.zeros((S, S), np.float32)
 for right in (False, True):
-    eye = np.array([*UPPER, *LOWER[::-1]], np.float32)
-    gone(poly(side_of(eye, right), 3.0), 1.4)
-# A sobrancelha sai: a peça do motor move-se, e a pintada ficava para trás a fazer uma segunda.
-for right in (False, True):
-    gone(poly(side_of([(396, 246), (430, 234), (466, 246), (466, 254), (430, 243), (396, 254)], right), 9.0), 2.6)
-# A boca também: as peças dos lábios põem-se por cima do que lá estava.
-gone(poly([(450, 356), (556, 350), (560, 372), (548, 392), (492, 400), (452, 390), (446, 370)], 6.0), 3.0)
-face[..., :3] = face[..., :3] * (1 - erase[..., None]) + skin * erase[..., None]
-face = cut(face, poly(np.vstack([jaw, skull]), 0.7))
-layers['face'] = face
+    brows = np.maximum(brows, poly(side_of(BROW_L, right), 7.0))
+face = clone(face, brows, dy=-13)
+# A boca pintada sai: os lábios do motor põem-se no lugar dela.
+face = clone(face, poly([(456, 356), (568, 356), (572, 384), (512, 400), (452, 384)], 6.0), dy=26)
+face = clone(face, np.clip(iris_hole.astype(np.float32), 0, 1), dy=-9)
+layers['face'] = cut(face, poly(np.vstack([jaw, skull]), 0.7))
 
 # ---------- Corpo ----------
-
 torso = kBody.copy()
-throat = [(452, 388), (532, 388), (542, 408), (492, 432), (442, 408)]
 # O queixo do mestre está pintado no pescoço, com a linha: levantada a cabeça, viam-se dois queixos.
-chinned = cv2.GaussianBlur(cv2.dilate(poly(np.vstack([jaw, [(582, 292), (406, 292)]]), 0), np.ones((9, 9))), (0, 0), 0.8)
-neck = poly(throat, 0.8) * np.maximum(1 - step(392, 400, Y), chinned)
-shade = np.median(body[400:406, 466:474].reshape(-1, 3), axis=0)
+throat = [(462, 430), (562, 430), (572, 450), (512, 476), (452, 450)]
+chinned = cv2.GaussianBlur(cv2.dilate(poly(np.vstack([jaw, [(646, 372), (378, 372)]]), 0), np.ones((9, 9))), (0, 0), 0.8)
+neck = poly(throat, 0.8) * np.maximum(1 - step(432, 440, Y), chinned)
+shade = np.median(body[470:476, 486:496].reshape(-1, 3), axis=0)
 # Só a cabeça sai do corpo: os ombros dela são mais altos do que o queixo, e uma linha direita cortava-os.
-torso[..., 3] *= 1 - poly(np.vstack([jaw, [(648, 100), (336, 100)]]), 0.4)
-torso = np.dstack([torso[..., :3] * (1 - neck[..., None]) + shade * neck[..., None], np.maximum(torso[..., 3], 255 * neck)])
-
-# ---------- Braços ----------
-# As mãos: o contorno vem da pele, puxado para o meio da linha preta. Só o mestre tem a esquerda.
-
-def hand_of(image, seed, grow=4):
-    """A mão (e o punho) numa das pinturas: mancha de pele com o ponto dentro, puxada ao traço."""
-    b, g, r = image[..., 0], image[..., 1], image[..., 2]
-    skin = ((r > 170) & (r - b > 50) & (g > 120) & (r > g)).astype(np.float32)
-    patch = blob(skin, seed, grow)
-    path = rim_of(patch)
-    return trace([tuple(p) for p in path[::4]], image, reach=3, stiff=40, out=0.6), patch
-
-
-handL, patchL = hand_of(master, (150, 900))
-handR, patchR = hand_of(master, (860, 900))
-hand1, patch1 = hand_of(chin, (602, 416))
-hand2, patch2 = hand_of(palm, (860, 371))
-drawn.update(handL=handL, handR=handR, hand1=hand1, hand2=hand2)
-
+torso[..., 3] *= 1 - poly(np.vstack([jaw, [(668, 150), (356, 150)]]), 0.4)
+torso = np.dstack([torso[..., :3] * (1 - neck[..., None]) + shade * neck[..., None],
+                   np.maximum(torso[..., 3], 255 * neck)])
 layers['body'] = torso
 
 # ---------- Cabelo ----------
-# A cortina de trás: o cabelo solto da folha, encaixado no cimo da cabeça e escurecido por dentro.
-WIG = (492, 240)
-dark = np.median(hair[300:420, 585:600].reshape(-1, 3), axis=0)
-scaled = cv2.warpAffine(hair, np.float32([[1.12, 0, -60], [0, 1.12, -34]]), (S, S), borderValue=(0, 0, 0))
-curtain = solid(scaled)
-curtain[..., 3] *= (Y > 120) * (np.abs(X - AXIS) < 250) * (1 - step(660, 730, Y))
-hole = poly([(400, 130), (584, 130), (596, 300), (588, 440), (492, 470), (398, 440), (390, 300)], 2.4)[..., None]
-curtain[..., :3] = curtain[..., :3] * (1 - hole * 0.9) + dark * hole * 0.9
+# O cabelo cai solto dos dois lados e passa dos ombros: a cortina de trás leva a silhueta toda, e as madeixas da
+# frente são o que fica à frente da cara e do casaco.
+b, g, r = master[..., 0], master[..., 1], master[..., 2]
+blonde = ((r > 165) & (g - b > 55)).astype(np.float32)
+navy = ((b > 40) & (b - r > 20) & (b > g - 6) & (r < 150)).astype(np.float32)
+solidart = (kMaster[..., 3] > 40).astype(np.float32)
+head_zone = 1 - poly([(360, 150), (664, 150), (676, 420), (620, 470), (404, 470), (348, 420)], 0.5)
+curtainMask = np.clip(cv2.morphologyEx(np.clip(blob(blonde, (330, 420), 6) + blob(blonde, (700, 420), 6), 0, 1),
+                                       cv2.MORPH_CLOSE, np.ones((13, 13))), 0, 1)
+curtainMask *= solidart * head_zone
+curtain = cut(kMaster, curtainMask)
+curtain[..., 3] = np.maximum(curtain[..., 3], 200 * curtainMask * (Y > 200))
 layers['curtain'] = curtain
+
+for side, seed, box in (('L', (352, 560), (300, 260, 470, 860)), ('R', (664, 560), (556, 260, 740, 880))):
+    x0, y0, x1, y1 = box
+    lockMask = np.clip(cv2.morphologyEx(blob(blonde, seed, 6), cv2.MORPH_CLOSE, np.ones((11, 11))), 0, 1)
+    lockMask *= solidart
+    lockMask *= poly([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], 0)
+    layers[f'lock{side}'] = cut(kMaster, lockMask)
+    drawn[f'lock{side}'] = rim_of(lockMask, 3)
+
+# ---------- Pálpebras, pestanas, sobrancelhas ----------
+
+
+def closed(k=0.88):
+    """A abertura do olho encolhida para dentro: a pálpebra fechada, que tem de caber por baixo do globo."""
+    up, low = np.array(UPPER, np.float32), np.array(LOWER, np.float32)
+    mid = (up + low) / 2
+    a, b = up * k + mid * (1 - k), low * k + mid * (1 - k)
+    return [tuple(p) for p in np.vstack([a, b[::-1]])]
 
 
 def lids(right):
-    """Pálpebra já fechada por baixo: pele, vinco, sombra. O que é daqui não se mexe."""
-    f = lambda path: side_of(path, right)
-    area = [(384, 250), (404, 246), (426, 244), (448, 248), (458, 264), (456, 288), (444, 304), (416, 308), (396, 302), (386, 282)]
-    base = master[..., :3].copy()
-    fold = poly(f([(398, 262), *CREASE, (452, 270), (440, 264), (420, 260)]), 0.9)[..., None]
-    base = base * (1 - fold * 0.5) + np.array([126, 158, 206], np.float32) * fold * 0.5
-    shut = poly(f([*UPPER, *LOWER[::-1]]), 1.2)[..., None]
-    base = base * (1 - shut * 0.5) + np.array([148, 178, 226], np.float32) * shut * 0.5
-    ink = stroke(CREASE, [0.6, 1.6, 1.8, 1.6, 1.2, 0.4], right) * 0.9
+    """Pálpebra fechada: a pele que fica por baixo do globo do olho.
+
+    O olho do motor tapa-a toda enquanto está aberto; quando fecha, o globo recolhe e é esta peça que aparece.
+    Por isso tem de ser um pouco mais pequena do que a abertura: maior, ficava uma orla de pele à volta do olho
+    que se lia como uma faixa cinzenta na cara.
+    """
+    base = np.zeros((S, S, 3), np.float32)
+    base[:] = np.median(body[250:300, 470:500].reshape(-1, 3), axis=0)
+    shut = poly(side_of(closed(), right), 0.8)[..., None]
+    base = base * (1 - shut * 0.30) + base * 0.9 * shut * 0.30
+    ink = stroke(CREASE, [0.5, 1.4, 1.6, 1.4, 1.0, 0.3], right) * 0.85
     base = base * (1 - ink[..., None]) + INK * ink[..., None]
-    return np.dstack([base, 255 * np.maximum(poly(f(area), 1.6), ink)])
+    return np.dstack([base, 255 * poly(side_of(closed(0.96), right), 0.6)])
 
 
 layers['lidL'], layers['lidR'] = lids(False), lids(True)
 
 for name, right in (('L', False), ('R', True)):
-    s = alongside(kMaster, side_of(UPPER, right), EYE_N, 8.5, 1.2, (30, 64))
+    s = alongside(kMaster, side_of(UPPER, right), EYE_N, 9.0, 1.2, (30, 64))
     fine, _ = spline(UPPER, s.shape[1])
-    v = np.arange(s.shape[0])[:, None] / 2 - 8.5
+    v = np.arange(s.shape[0])[:, None] / 2 - 9.0
     tall = fine[:, 1] - np.interp(fine[:, 0], *zip(*LOWER))
     s[..., :3] = INK
     s[..., 3] = 255 * step(-0.6, 0.6, v + tall[None] * 0.55) * (1 - step(0.3, 1.1, v))
@@ -296,16 +311,18 @@ for name, right in (('L', False), ('R', True)):
     s = alongside(kMaster, side_of(LOWER, right), EYE_N, 1.2, 3.6, (30, 64))
     fine, _ = spline(LOWER, s.shape[1])
     v = np.arange(s.shape[0])[:, None] / 2 - 1.2
-    thick = np.interp(fine[:, 0], [389, 396, 405, 416, 430, 442, 451], [1.6, 2.6, 2, 1.2, 1.1, 0.7, 0.2])[None]
+    thick = np.interp(fine[:, 0], [414, 424, 438, 458, 478, 498, 514], [1.4, 2.2, 1.8, 1.1, 1.0, 0.6, 0.2])[None]
     s[..., :3] = INK
     s[..., 3] = 255 * step(-1.1, -0.2, v) * (1 - step(thick - 0.5, thick + 0.7, v))
     loose[f'under{name}'] = s
     u = np.linspace(0, 1, 140)[None]
     v = np.arange(28)[:, None] / 2 - 7
-    half = np.interp(u, [0, 0.12, 0.3, 0.7, 0.94, 1], [0.5, 1.1, 2.2, 3.4, 3.6, 0.6])
+    half = np.interp(u, [0, 0.12, 0.3, 0.7, 0.94, 1], [1.2, 2.2, 3.4, 4.2, 3.8, 0.8])
     ink = 1 - step(half - 0.5, half + 0.5, np.abs(v))
     core = 1 - step(half - 2.1, half - 1.2, np.abs(v))
     loose[f'brow{name}'] = np.dstack([INK + (np.array([40, 60, 96]) - INK) * core[..., None], 255 * ink])
+
+# ---------- Íris e brilho ----------
 
 
 def iris(x, y):
@@ -324,125 +341,136 @@ def spark(x, y):
     return np.dstack([np.full((*x.shape, 3), 250), 255 * a])
 
 
-loose['iris'], loose['white'], loose['spark'] = disc(112, iris), white((250, 246, 244), 14), disc(112, spark)
+# O branco do olho é a própria pintura: o motor estica esta janela sobre a abertura das pálpebras, e por isso o
+# olho fica com as pestanas e o formato que a Star tem pintados. A íris do motor fica por cima dela.
+EYE_WIN = (424, 251, 500, 301)
+x0, y0, x1, y1 = EYE_WIN
+swatch = kMaster[y0:y1, x0:x1].copy()
+swatch[..., 3] = 255
+loose['iris'], loose['white'], loose['spark'] = disc(112, iris), (swatch if not os.environ.get('BRANCO') else white((250,246,244), 14)), disc(112, spark)
 
-loose['lipT'], loose['lipB'] = (lip(kMaster, line, 456, 556, up, down, (172, 194)) for up, down in ((9, 1.4), (0.6, 17)))
+# ---------- Boca ----------
+loose['lipT'], loose['lipB'] = (lip(kMaster, line, 462, 562, up, down, (172, 194)) for up, down in ((9, 1.4), (0.6, 16)))
 loose['cave'], loose['clench'] = disc(128, inside(False)), disc(128, inside(True))
 
-
-# ---------- Gorro e madeixas ----------
-
-b, g, r = master[..., 0], master[..., 1], master[..., 2]
-blonde = ((r > 170) & (g - b > 70)).astype(np.float32)
-navy = ((b > 50) & (b - r > 25) & (b > g)).astype(np.float32)
-hat = np.clip(blob(blonde, (320, 420), 5) + blob(navy, (340, 60), 4), 0, 1)
-solidart = (kMaster[..., 3] > 40).astype(np.float32)
-
-# A linha por onde o cabelo acaba por cima da testa: mais alta ao meio, mais baixa nas fontes.
-HEM = [(300, 372), (318, 300), (338, 252), (368, 220), (404, 202), (444, 186), (492, 180), (540, 186), (578, 200),
-       (612, 220), (640, 252), (662, 300), (678, 372)]
-above = poly([*HEM, (760, 0), (224, 0)], 0.7)
-below = 1 - above
-# O gorro cobre o alto da cabeça: o navy chapado e o cabelo que sai debaixo dele.
+# ---------- Boné ----------
+# A linha por onde o boné acaba: baixo nos lados, à altura da fita ao meio.
+HEM = [(330, 336), (348, 300), (368, 250), (390, 220), (420, 208), (456, 202), (512, 200), (568, 202), (604, 208),
+       (634, 220), (654, 250), (676, 300), (694, 336)]
+above = poly([*HEM, (760, 0), (264, 0)], 0.7)
 capMask = np.clip(cv2.morphologyEx(above * solidart, cv2.MORPH_CLOSE, np.ones((9, 9))), 0, 1)
 cap = cut(kMaster, capMask)
-# Por baixo do gorro a cor continua: rodada a cabeça, não se vê o verde.
-# O que a chave do verde comeu por dentro do gorro (um brilho, um fio de cabelo) fecha-se, mas só por dentro:
-# alargar a opacidade para fora punha uma fita de pele sólida a sair do boné, que ao rodar a cabeça passava
-# pela testa como uma faixa clara. Era esse o defeito.
 solidcap = cv2.morphologyEx((cap[..., 3] > 40).astype(np.float32), cv2.MORPH_CLOSE, np.ones((15, 15)))
 cap[..., 3] = np.maximum(cap[..., 3], 255 * np.clip(solidcap * capMask, 0, 1))
-# Por baixo do gorro a cor continua: pinta-se navy no que está transparente e fica como reserva do filtro.
 backing = np.array([90, 46, 16], np.float32)
 under = cv2.GaussianBlur(cv2.dilate(capMask, np.ones((3, 3)), iterations=6), (0, 0), 6)
 cap[..., :3] = cap[..., :3] + backing * (1 - cap[..., 3:] / 255) * under[..., None]
 layers['cap'] = cap
 
-# As madeixas: os caracóis que caem à frente dos ombros, de cada lado da cara.
-for side, seed, box in (('L', (300, 460), (150, 300, 440, 720)), ('R', (700, 430), (560, 300, 860, 700))):
-    x0, y0, x1, y1 = box
-    lockMask = np.clip(cv2.morphologyEx(blob(blonde, seed, 6), cv2.MORPH_CLOSE, np.ones((11, 11))), 0, 1)
-    lockMask *= below * solidart
-    lockMask *= poly([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], 0)
-    layers[f'lock{side}'] = cut(kMaster, lockMask)
-    drawn[f'lock{side}'] = rim_of(lockMask, 3)
+# ---------- Gargantilha e pendente ----------
+CHOKER = [(402, 436), (456, 428), (512, 426), (568, 428), (622, 436), (630, 476), (566, 488), (512, 492), (458, 488),
+          (394, 476)]
+layers['choker'] = cut(kMaster, poly(CHOKER, 0.7))
+STAR = [(512, 482), (524, 506), (550, 508), (530, 524), (538, 550), (512, 536), (486, 550), (494, 524), (474, 508),
+        (500, 506)]
+layers['pendant'] = cut(kMaster, poly(STAR, 0.6))
 
-# ---------- Gargantilha, pendente e brincos ----------
-
-CHOKER = [(436, 404), (470, 398), (492, 428), (514, 398), (548, 404), (558, 442), (520, 454), (492, 472), (462, 454), (426, 442)]
-choker = cut(kMaster, poly(CHOKER, 0.7))
-layers['choker'] = choker
-STAR = [(492, 452), (500, 472), (522, 474), (505, 488), (511, 512), (492, 500), (473, 512), (479, 488), (462, 474), (484, 472)]
-pendant = cut(kMaster, poly(STAR, 0.6))
-layers['pendant'] = pendant
+# ---------- Braços ----------
+# As mãos: o contorno vem da pele, puxado para o meio da linha preta.
 
 
-# ---------- Mangas ----------
-# Cada pose tem três peças: a manga com o forro, o antebraço com a mão, e a boca da manga outra vez por cima.
+def hand_of(image, seed, grow=4):
+    """A mão (e o punho) numa das pinturas: mancha de pele com o ponto dentro, puxada ao traço."""
+    bb, gg, rr = image[..., 0], image[..., 1], image[..., 2]
+    skin = ((rr > 165) & (rr - bb > 50) & (gg > 120) & (rr > gg)).astype(np.float32)
+    patch = blob(skin, seed, grow)
+    path = rim_of(patch)
+    return trace([tuple(p) for p in path[::4]], image, reach=3, stiff=40, out=0.6), patch
 
-RIM_L = [(66, 806), (92, 790), (124, 782), (158, 779), (192, 783), (214, 792)]
-RIM_R = [(806, 786), (836, 768), (872, 757), (908, 758), (938, 770), (952, 786)]
-RIM_1 = [(566, 528), (588, 546), (614, 556), (640, 556), (662, 546), (674, 528)]
-RIM_2 = [(792, 508), (818, 520), (848, 524), (878, 518), (898, 504)]
-LIP_L = [(66, 806), (92, 790), (124, 782), (158, 779), (192, 783), (214, 792), (210, 806), (176, 799), (140, 796), (104, 802), (72, 814)]
-LIP_R = [(806, 786), (836, 768), (872, 757), (908, 758), (938, 770), (952, 786), (946, 800), (910, 788), (872, 785), (836, 792), (812, 800)]
-LIP_1 = [(566, 528), (588, 546), (614, 556), (640, 556), (662, 546), (674, 528), (668, 514), (638, 532), (612, 533), (588, 520)]
-LIP_2 = [(792, 508), (818, 520), (848, 524), (878, 518), (898, 504), (892, 490), (866, 502), (844, 504), (818, 494)]
-OPEN_L = [(66, 806), (92, 790), (124, 782), (158, 779), (192, 783), (214, 792), (208, 768), (176, 760), (140, 760), (100, 770), (72, 788)]
-OPEN_R = [(806, 786), (836, 768), (872, 757), (908, 758), (938, 770), (952, 786), (946, 760), (910, 742), (872, 738), (836, 750), (812, 766)]
-OPEN_1 = [(566, 528), (588, 546), (614, 556), (640, 556), (662, 546), (674, 528), (666, 512), (636, 520), (608, 520), (584, 510)]
-OPEN_2 = [(792, 508), (818, 520), (848, 524), (878, 518), (898, 504), (890, 486), (864, 494), (842, 492), (816, 486)]
 
-LINING = np.array([34, 20, 62], np.float32)
-SEAM = [(712, 392), (712, 560), (720, 660), (724, 1040)]
+handL, patchL = hand_of(master, (350, 960))
+handR, patchR = hand_of(master, (670, 960))
+hand1, patch1 = hand_of(chin, (610, 470))
+hand2, patch2 = hand_of(palm, (820, 480))
+drawn.update(handL=handL, handR=handR, hand1=hand1, hand2=hand2)
+
+SEAM = [(700, 300), (700, 620), (706, 800), (712, 1040)]
 outer = lambda seam: poly([*seam, (1040, 1040), (1040, 300)], 0.7)
-r = lambda path: [tuple(p) for p in path]
-rimL, rimR = trace(RIM_L, reach=3), trace(RIM_R, reach=3)
-rim1, rim2 = trace(RIM_1, chin, reach=3), trace(RIM_2, palm, reach=3)
-mouth1 = trace(LIP_1[1:], chin, reach=3, out=-1.2)
-right = outer(SEAM)
-left = np.maximum(outer(SEAM)[:, ::-1].copy(), 0)
+left = outer(SEAM)[:, ::-1].copy()
 left = cv2.warpAffine(left, np.float32([[1, 0, 2 * AXIS - (S - 1)], [0, 1, 0]]), (S, S), borderValue=0)
-left, right = np.maximum(left, poly(LIP_L, 0.7)), np.maximum(right, poly(LIP_R, 0.7))
-layers['jackL'], layers['foreL'], layers['cuffL'] = limb(kMaster, left, handL, OPEN_L, LIP_L, 15)
-layers['jackR0'], layers['foreR0'], layers['cuffR0'] = limb(kMaster, right, handR, OPEN_R, LIP_R, 15)
-one = poly([(700, 392), (700, 600), (712, 606), *r(mouth1), *LIP_1[1:], (676, 620), (676, 1040), (1040, 1040), (1040, 300)], 0.7)
-layers['jackR1'], layers['foreR1'], layers['cuffR1'] = limb(kChin, one, hand1, OPEN_1, LIP_1, 3)
-two = poly([*SEAM[:3], (724, 640), *r(rim2), (900, 470), (1040, 470), (1040, 300)], 0.7)
-layers['jackR2'], layers['foreR2'], layers['cuffR2'] = limb(kPalm, np.maximum(two, poly(LIP_2, 0.7)), hand2, OPEN_2, LIP_2, 3)
+
+OPEN_L = [(196, 828), (232, 812), (272, 806), (312, 812), (340, 828), (336, 856), (300, 846), (262, 844), (222, 850)]
+LIP_L = [(196, 828), (232, 812), (272, 806), (312, 812), (340, 828), (338, 852), (302, 840), (262, 838), (220, 844)]
+OPEN_R = [(688, 848), (720, 832), (760, 826), (800, 832), (832, 848), (828, 876), (792, 866), (754, 864), (714, 870)]
+LIP_R = [(688, 848), (720, 832), (760, 826), (800, 832), (832, 848), (830, 872), (794, 860), (754, 858), (712, 864)]
+
+sleeveL = np.clip(blob(navy, (250, 700), 4) + poly(LIP_L, 0.7), 0, 1)
+sleeveR = np.clip(blob(navy, (770, 700), 4) + poly(LIP_R, 0.7), 0, 1)
+layers['jackL'], layers['foreL'], layers['cuffL'] = limb(kMaster, sleeveL * left, handL, OPEN_L, LIP_L, 15)
+layers['jackR0'], layers['foreR0'], layers['cuffR0'] = limb(kMaster, sleeveR, handR, OPEN_R, LIP_R, 15)
+
+# Pose 1: a mão no queixo. Pose 2: a palma aberta.
+sleeve1 = np.clip(blob((kChin[..., 3] > 40).astype(np.float32), (700, 800), 4), 0, 1)
+hand1_mask = poly(hand1, 0.6)
+OPEN_1 = [(640, 700), (690, 686), (742, 690), (780, 712), (776, 740), (730, 726), (686, 724), (650, 732)] if False else \
+         [(640, 700), (690, 686), (742, 690), (780, 712), (776, 740), (730, 726), (686, 724), (650, 732)]
+LIP_1 = OPEN_1
+layers['jackR1'], layers['foreR1'], layers['cuffR1'] = limb(kChin, sleeve1, hand1, OPEN_1, LIP_1, 3)
+
+sleeve2 = np.clip(blob((kPalm[..., 3] > 40).astype(np.float32), (700, 800), 4), 0, 1)
+OPEN_2 = [(700, 720), (748, 706), (796, 710), (828, 730), (824, 758), (782, 744), (740, 742), (710, 752)]
+LIP_2 = OPEN_2
+layers['jackR2'], layers['foreR2'], layers['cuffR2'] = limb(kPalm, sleeve2, hand2, OPEN_2, LIP_2, 3)
 
 # ---------- Medidas ----------
 
-jaws = np.linspace(456, 556, EYE_N)
-arm = lambda i: [part(f'foreR{i}', f'foreR{i}', 'forearm', 14, 12, pose=i, right=True), part(f'cuffR{i}', f'cuffR{i}', 'sleeve', 6, 6, pose=i, right=True)]
+jaws = np.linspace(462, 562, EYE_N)
+arm = lambda i: [part(f'foreR{i}', f'foreR{i}', 'forearm', 14, 12, pose=i, right=True),
+                 part(f'cuffR{i}', f'cuffR{i}', 'sleeve', 6, 6, pose=i, right=True)]
+
+if __name__ == '__main__' and '--grid' in sys.argv:
+    import os
+    where = sys.argv[sys.argv.index('--grid') + 1]
+    os.makedirs(where, exist_ok=True)
+    for name, image in (('mestre', master), ('corpo', body)):
+        grid(image, f'{where}/{name}.png')
+    sys.exit()
 
 pack('star', layers, loose, {
     'axis': AXIS,
     'parts': [
         part('curtain', 'curtain', 'curtain', 12, 16), part('body', 'body', 'body', 14, 20),
-        part('choker', 'choker', 'body', 6, 2), part('pendant', 'pendant', 'pendant', 1, 3, hook=[492, 452], swing=0.9),
-        part('face', 'face', 'face', 16, 22), *features(),
+        part('choker', 'choker', 'body', 6, 2),
+        part('pendant', 'pendant', 'pendant', 1, 3, hook=[512, 492], swing=0.9),
+        part('face', 'face', 'face', 16, 22), *(features() if not os.environ.get('SEM_OLHOS') else []),
         part('lockL', 'lockL', 'lock', 3, 14, rim=0.5), part('lockR', 'lockR', 'lock', 3, 14, rim=0.5),
         part('cap', 'cap', 'cap', 14, 10),
-        part('jackL', 'jackL', 'sleeve', 10, 12, pose=0), *(part(f'jackR{i}', f'jackR{i}', 'sleeve', 10, 12, pose=i, right=True) for i in range(3)),
-        part('foreL', 'foreL', 'forearm', 14, 8, pose=0), part('cuffL', 'cuffL', 'sleeve', 6, 6, pose=0), *arm(0), *arm(1), *arm(2),
+        part('jackL', 'jackL', 'sleeve', 10, 12, pose=0),
+        *(part(f'jackR{i}', f'jackR{i}', 'sleeve', 10, 12, pose=i, right=True) for i in range(3)),
+        part('foreL', 'foreL', 'forearm', 14, 8, pose=0), part('cuffL', 'cuffL', 'sleeve', 6, 6, pose=0),
+        *arm(0), *arm(1), *arm(2),
     ],
-    'head': {'center': [AXIS, 288], 'radius': [126, 170], 'pivot': [AXIS, 420], 'nose': [492, 330], 'neck': [492, 396]},
-    'hair': {'depth': [70, 200], 'back': [100, 145, 90, 190], 'drape': [230, 640], 'fall': [210, 690], 'lock': [330, 846], 'shade': [0.72, 0.66, 0.70, 8]},
-    'glow': {'curtain': [200, 170, 200], 'cap': [170, 190, 200, 175], 'body': [150, 215, 690, 640], 'sleeve': [200, 330, 560, 0.35]},
-    'eye': {'upper': columns(UPPER), 'lower': columns(LOWER), 'iris': list(IRIS), 'radius': IRIS_R, 'reach': [9.5, 11, 5], 'squint': 3.4, 'wide': 14},
+    'head': {'center': [AXIS, 300], 'radius': [140, 175], 'pivot': [AXIS, 452], 'nose': [AXIS, 336], 'neck': [AXIS, 440]},
+    'hair': {'depth': [70, 200], 'back': [100, 145, 90, 190], 'drape': [230, 640], 'fall': [210, 690], 'lock': [330, 846],
+             'shade': [0.72, 0.66, 0.70, 8]},
+    'glow': {'curtain': [200, 170, 200], 'cap': [170, 190, 200, 175], 'body': [150, 215, 690, 640],
+             'sleeve': [200, 330, 560, 0.35]},
+    'eye': {'upper': columns(UPPER), 'lower': columns(LOWER), 'iris': list(IRIS), 'radius': IRIS_R,
+            'reach': [9.5, 11, 5], 'squint': 3.4, 'wide': 14},
     'mouth': points(np.stack([jaws, np.interp(jaws, line[:, 0], line[:, 1])], 1)),
-    'jaw': {'gap': 11, 'drop': 7, 'from': [380, 416]},
+    'jaw': {'gap': 11, 'drop': 7, 'from': [512, 460]},
     'strips': {
-        'lash': {'line': points(spline(UPPER, EYE_N)[0]), 'up': 8.5, 'down': 1.2},
+        'lash': {'line': points(spline(UPPER, EYE_N)[0]), 'up': 9.0, 'down': 1.2},
         'under': {'line': points(spline(LOWER, EYE_N)[0]), 'up': 1.2, 'down': 3.6},
         'brow': {'line': points(spline(BROW, EYE_N)[0]), 'up': 7, 'down': 7},
-        'lipT': {'up': 9, 'down': 1.4}, 'lipB': {'up': 0.6, 'down': 17},
+        'lipT': {'up': 9, 'down': 1.4}, 'lipB': {'up': 0.6, 'down': 16},
     },
     'strands': {},
     'arms': [
-        {'elbow': [120, 780], 'rim': [150, 800], 'wrist': [205, 830], 'pull': [0.92, [60, 200], [690, 850]], 'near': [200, 460], 'fingers': [60, 300, 830, 1000]},
-        {'elbow': [740, 860], 'rim': [640, 520], 'enter': [-0.6, 0], 'wrist': [600, 440], 'pull': [0.3, [720, 780], [930, 790], [620, 680]], 'hold': [512, 402]},
-        {'elbow': [860, 880], 'rim': [846, 470], 'enter': [0.85, 0], 'wrist': [852, 470], 'pull': [0.3, [700, 790], [930, 790], [700, 760]]},
+        {'elbow': [230, 800], 'rim': [280, 856], 'wrist': [300, 880], 'pull': [0.92, [60, 200], [690, 850]],
+         'near': [200, 520], 'fingers': [60, 300, 830, 1024]},
+        {'elbow': [700, 860], 'rim': [660, 560], 'enter': [-0.6, 0], 'wrist': [606, 470], 'pull': [0.3, [720, 780], [930, 790], [620, 680]],
+         'hold': [512, 436]},
+        {'elbow': [790, 880], 'rim': [800, 560], 'enter': [0.85, 0], 'wrist': [812, 480], 'pull': [0.3, [700, 790], [930, 790], [700, 760]]},
     ],
 })
