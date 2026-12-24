@@ -40,7 +40,8 @@ jobs:
     needs: compilar
     runs-on: ubuntu-latest
     environment:
-      name: github-pages
+      # O `github-pages` só aceita publicações de `main`; este aceita o ramo de trabalho e é quem guarda o endereço.
+      name: pre-visualizacao
       url: ${{ steps.publicar.outputs.page_url }}
     steps:
       - id: publicar
