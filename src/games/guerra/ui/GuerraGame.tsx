@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/700.css';
 import '@fontsource/caveat-brush/400.css';
@@ -7,6 +7,7 @@ import '@fontsource/permanent-marker/400.css';
 import type { MiniGameProps } from '../../../shell/minigame.ts';
 import logo from '../art/logo.webp';
 import { Sound } from '../audio/sound.ts';
+import type { CharacterId } from '../cast/characters.ts';
 import { clearHistory, loadHistory, loadSettings, recordMatch, saveSettings, type Settings } from '../profile/profile.ts';
 import { GuerraSession } from '../session/session.ts';
 import { Director, type Bubble } from '../stage/director.ts';
@@ -20,6 +21,7 @@ import { Hud } from './Hud.tsx';
 import { Lab } from './Lab.tsx';
 import { Menu, type Panel } from './Menu.tsx';
 import { HistoryPanel, RankingPanel, SettingsPanel, SetupPanel } from './Panels.tsx';
+import { Rivals } from './Rivals.tsx';
 import { Rules } from './Rules.tsx';
 
 interface Match {
@@ -48,6 +50,7 @@ export function GuerraGame({ onFinish, onExit }: MiniGameProps) {
   const [sound] = useState(() => new Sound());
   const latest = useRef(settings);
   latest.current = settings;
+  const lounge = useRef<Lounge | null>(null);
   const finish = useRef(onFinish);
   finish.current = onFinish;
 
@@ -103,8 +106,12 @@ export function GuerraGame({ onFinish, onExit }: MiniGameProps) {
     if (!world || table !== null) return;
     sound.setTension('menu');
     void world.stage.camera.go('menu', 1.8);
-    const lounge = new Lounge(world.stage, sound, setBubble);
-    return () => lounge.dispose();
+    const scene = new Lounge(world.stage, sound, setBubble);
+    lounge.current = scene;
+    return () => {
+      lounge.current = null;
+      scene.dispose();
+    };
   }, [world, table, sound]);
 
   // Uma janela aberta, ou o jogo escondido noutro separador, pára a mesa.
@@ -153,7 +160,8 @@ export function GuerraGame({ onFinish, onExit }: MiniGameProps) {
     if (changes.speed) match?.session.setSpeed(changes.speed);
     if (changes.auto !== undefined) match?.session.setAuto(changes.auto);
   };
-  const close = () => setPanel(null);
+  const close = useCallback(() => setPanel(null), []);
+  const feature = useCallback((id: CharacterId | null) => lounge.current?.feature(id), []);
 
   return (
     <div className="guerra" style={{ '--inlay': THEMES[settings.theme].inlay } as CSSProperties}>
@@ -170,7 +178,20 @@ export function GuerraGame({ onFinish, onExit }: MiniGameProps) {
           )}
         </div>
       )}
-      {world && table === null && <Menu stage={world.stage} sound={sound} bubble={bubble} onOpen={setPanel} onExit={onExit} />}
+      {world && table === null && panel === 'rivals' && (
+        <Rivals
+          stage={world.stage}
+          sound={sound}
+          history={history}
+          onFeature={feature}
+          onChallenge={(rival) => {
+            change({ rival, players: 2 });
+            setPanel('play');
+          }}
+          onClose={close}
+        />
+      )}
+      {world && table === null && panel !== 'rivals' && <Menu stage={world.stage} sound={sound} bubble={bubble} onOpen={setPanel} onExit={onExit} />}
       {world && match && (
         <Hud
           director={match.director}
@@ -186,7 +207,7 @@ export function GuerraGame({ onFinish, onExit }: MiniGameProps) {
       {panel === 'play' && <SetupPanel settings={settings} onChange={change} onStart={deal} onClose={close} />}
       {panel === 'rules' && <Rules onClose={close} />}
       {panel === 'tests' && <Lab onClose={close} />}
-      {panel === 'settings' && <SettingsPanel settings={settings} onChange={change} sound={sound} onClose={close} />}
+      {panel === 'settings' && <SettingsPanel settings={settings} onChange={change} sound={sound} onTests={match ? null : () => setPanel('tests')} onClose={close} />}
       {panel === 'history' && (
         <HistoryPanel
           history={history}
@@ -202,9 +223,9 @@ export function GuerraGame({ onFinish, onExit }: MiniGameProps) {
   );
 }
 
-function newMatch(stage: Stage, sound: Sound, { players, speed, auto, taps }: Settings): Match {
+function newMatch(stage: Stage, sound: Sound, { players, rival, speed, auto, taps }: Settings): Match {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
-  const seating = seatPlayers(players, stage.layout, seed);
+  const seating = seatPlayers(players, stage.layout, seed, rival ? [rival] : []);
   const session = new GuerraSession({ playerCount: players, seed, rivals: seating.rivals, tempo: 0.42 });
   session.setSpeed(speed);
   session.setAuto(auto);

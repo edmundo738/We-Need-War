@@ -24,6 +24,11 @@ const preview = (id: ThemeId): string => {
   return city;
 };
 
+const withWhom = ({ players, rival }: Settings): string => {
+  if (!rival) return players === 2 ? 'uma delas' : 'duas delas';
+  return players === 2 ? `a ${CAST[rival].short}` : `a ${CAST[rival].short} e mais uma`;
+};
+
 export function SetupPanel({ settings, onChange, onStart, onClose }: Editing & { onStart: () => void; onClose: () => void }) {
   const cats = Math.max(0, settings.players - 4);
   return (
@@ -53,12 +58,25 @@ export function SetupPanel({ settings, onChange, onStart, onClose }: Editing & {
         </div>
         <p className="note">
           {settings.players < 4
-            ? `Tu e ${settings.players === 2 ? 'uma delas' : 'duas delas'}. ${settings.players === 2 ? 'As outras duas ficam' : 'A outra fica'} a comentar.`
+            ? `Tu e ${withWhom(settings)}. ${settings.players === 2 ? 'As outras duas ficam' : 'A outra fica'} a comentar.`
             : settings.players === 4
               ? 'Tu, a Zuleika, a Star e a Nami.'
               : `Tu, as três e ${cats === 1 ? 'o gato da casa' : `${cats} gatos da casa`}: ${CAT_NAMES.slice(0, cats).join(', ')}.`}
         </p>
       </fieldset>
+      {settings.players < 4 && (
+        <fieldset>
+          <legend>Contra quem</legend>
+          <div className="counts names">
+            {[null, ...CHARACTERS].map((id) => (
+              <label key={id ?? 'any'} data-on={settings.rival === id || undefined} style={id ? { color: CAST[id].color } : undefined}>
+                <input type="radio" name="rival" checked={settings.rival === id} onChange={() => onChange({ rival: id })} />
+                {id ? CAST[id].short : 'Ao acaso'}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <div className="row">
         <button type="button" className="big" onClick={onStart}>Dar cartas</button>
       </div>
@@ -66,7 +84,7 @@ export function SetupPanel({ settings, onChange, onStart, onClose }: Editing & {
   );
 }
 
-export function SettingsPanel({ settings, onChange, sound, onClose }: Editing & { sound: Sound; onClose: () => void }) {
+export function SettingsPanel({ settings, onChange, sound, onTests, onClose }: Editing & { sound: Sound; onTests: (() => void) | null; onClose: () => void }) {
   const slider = (key: 'music' | 'effects' | 'voices', label: string, test: () => void) => (
     <label className="slider">
       <span>{label}</span>
@@ -110,7 +128,8 @@ export function SettingsPanel({ settings, onChange, sound, onClose }: Editing & 
         {toggle('calm', 'Câmara calma', 'Sem tremores nem balanço.')}
       </fieldset>
       <div className="row">
-        <button type="button" className="small" onClick={() => onChange({ ...DEFAULTS, players: settings.players, theme: settings.theme })}>Repor</button>
+        <button type="button" className="small" onClick={() => onChange({ ...DEFAULTS, players: settings.players, rival: settings.rival, theme: settings.theme })}>Repor</button>
+        {onTests && <button type="button" className="quiet" onClick={onTests}>Ferramentas de teste</button>}
       </div>
     </Sheet>
   );

@@ -118,6 +118,8 @@ export class Stage {
   #tunedAt = 0;
   #war = 0;
   #warGoal = 0;
+  #star: CharacterId | null = null;
+  readonly #level: Record<CharacterId, number> = { zuleika: 1, star: 1, nami: 1 };
   #spot = { x: 0, z: 0, goalX: 0, goalZ: 0 };
   #jolt = { y: 0, v: 0, tilt: 0, tiltV: 0 };
 
@@ -259,6 +261,11 @@ export class Stage {
     this.#closeGoal = close ? 1 : 0;
   }
 
+  /** Foco numa delas: as outras ficam na penumbra. */
+  feature(id: CharacterId | null): void {
+    this.#star = id;
+  }
+
   #seat(dt: number): void {
     this.#close += (this.#closeGoal - this.#close) * (1 - Math.exp(-dt * 2.6));
     const c = this.#close;
@@ -294,10 +301,11 @@ export class Stage {
     this.#ambient.color.set(0xffffff).lerp(new THREE.Color(0xff9aa8), w * 0.6);
     const key = new THREE.Color(lamp).multiplyScalar(0.42).lerp(new THREE.Color(0.62, 0.2, 0.2), w * 0.6);
     for (const puppet of Object.values(this.puppets)) {
+      const level = this.#level[puppet.id];
       const side = puppet.root.position.x > 0.5 ? -1 : 1;
       const rim = (side > 0 ? r : l).clone();
       const fill = (side > 0 ? l : r).clone().multiplyScalar(0.42);
-      puppet.relight(key, fill, rim, side);
+      puppet.relight(key, fill, rim, side, level);
     }
   }
 
@@ -420,6 +428,10 @@ export class Stage {
     this.board.rotation.z = -j.tilt * 0.12;
 
     this.#war += (this.#warGoal - this.#war) * (1 - Math.exp(-dt * 3.4));
+    for (const id of CHARACTERS) {
+      const goal = this.#star === null || this.#star === id ? 1 : 0.26;
+      this.#level[id] += (goal - this.#level[id]) * (1 - Math.exp(-dt * 4.5));
+    }
     this.#relight();
     const flicker = 1 + Math.sin(time * 9) * 0.015 + (this.#war > 0.2 ? Math.sin(time * 23) * 0.07 * this.#war : 0);
     this.#lamp.intensity = 3.1 * flicker * (1 - this.#war * 0.15);

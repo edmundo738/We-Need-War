@@ -1,3 +1,4 @@
+import type { CharacterId } from '../cast/characters.ts';
 import type { ThemeId } from '../stage/themes.ts';
 import type { Speed } from '../session/session.ts';
 
@@ -5,6 +6,8 @@ import type { Speed } from '../session/session.ts';
 
 export interface Settings {
   readonly players: number;
+  /** Quem se senta de certeza quando não cabem as três. `null` deixa ao acaso. */
+  readonly rival: CharacterId | null;
   readonly theme: ThemeId;
   readonly speed: Speed;
   readonly music: number;
@@ -34,7 +37,7 @@ export interface MatchRecord {
 }
 
 export const DEFAULTS: Settings = {
-  players: 4, theme: 'toquio', speed: 1, music: 0.5, effects: 0.8, voices: 0.7, auto: false, taps: false, calm: false,
+  players: 4, rival: null, theme: 'toquio', speed: 1, music: 0.5, effects: 0.8, voices: 0.7, auto: false, taps: false, calm: false,
 };
 
 const SETTINGS = 'guerra.settings';
@@ -72,7 +75,11 @@ export function loadHistory(): readonly MatchRecord[] {
   const list = read<MatchRecord[]>(HISTORY, []);
   if (!Array.isArray(list)) return [];
   // Partidas guardadas antes de a Nami ter o nome certo. Sem isto apareceria duas vezes no ranking.
-  return list.map((match) => ({ ...match, standings: match.standings.map((seat) => (seat.name === 'Hinami' ? { ...seat, name: 'Nami' } : seat)) }));
+  return list.map((match) => ({
+    ...match,
+    winner: match.winner === 'Hinami' ? 'Nami' : match.winner,
+    standings: match.standings.map((seat) => (seat.name === 'Hinami' ? { ...seat, name: 'Nami' } : seat)),
+  }));
 }
 
 export function recordMatch(match: MatchRecord): readonly MatchRecord[] {
@@ -91,6 +98,19 @@ export interface Standing {
   readonly wins: number;
   /** Lugar médio, em que 1 é o melhor. */
   readonly average: number;
+}
+
+/** Quantas partidas acabaste contra alguém, e em quantas essa pessoa ficou à tua frente. */
+export function rivalry(history: readonly MatchRecord[], name: string): { games: number; ahead: number } {
+  let games = 0;
+  let ahead = 0;
+  for (const { place, standings: table } of history) {
+    const seat = table.find((entry) => entry.name === name);
+    if (!seat) continue;
+    games++;
+    if (seat.place < place) ahead++;
+  }
+  return { games, ahead };
 }
 
 /** Classificação geral, contada a partir das partidas guardadas. */

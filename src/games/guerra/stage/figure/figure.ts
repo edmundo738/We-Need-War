@@ -120,7 +120,7 @@ export class Figure implements Actor {
   readonly surface: THREE.Mesh;
   /** A mesma malha com luz de estúdio, para os retratos. Vive fora do palco. */
   readonly print: THREE.Mesh;
-  readonly frames = { face: [512, 262, 420], eyes: [512, 262, 330] } as const;
+  readonly frames = { face: [512, 262, 420], eyes: [512, 262, 330], bust: [512, 512, 1024] } as const;
   readonly geometry: FigureGeometry;
   readonly pose: Pose = restPose();
   readonly #art: FigureArt;
@@ -163,6 +163,8 @@ export class Figure implements Actor {
   #blinkAt = 2;
   #talkUntil = 0;
   #tap = 0;
+  /** Segundos desde que levantou a mão para bater na mesa. */
+  #strike = Infinity;
   #time = 0;
   #slumped = false;
   #before = { x: 0, roll: 0 };
@@ -292,11 +294,10 @@ export class Figure implements Actor {
         this.#yaw.kick(6.5);
         break;
       case 'slam':
+        // Uma mão só. Sobe, fica um instante no ar e cai de uma vez.
         this.#reach(0);
-        this.#liftL.kick(5.2);
-        this.#liftR.kick(5.2);
-        this.#pitch.kick(-3);
-        this.#squash.kick(0.5);
+        this.#strike = 0;
+        this.#pitch.kick(1.8);
         break;
       case 'hop':
         // Ela não salta: endireita-se e levanta o queixo.
@@ -330,10 +331,11 @@ export class Figure implements Actor {
     this.#grey.target = out ? 0.82 : 0;
   }
 
-  relight(key: THREE.Color, fill: THREE.Color, rim: THREE.Color, side: number): void {
-    (this.#uniforms['uKey']!.value as THREE.Color).copy(key);
-    (this.#uniforms['uFill']!.value as THREE.Color).copy(fill);
-    (this.#uniforms['uRim']!.value as THREE.Color).copy(rim);
+  relight(key: THREE.Color, fill: THREE.Color, rim: THREE.Color, side: number, level: number): void {
+    (this.#uniforms['uAmbient']!.value as THREE.Color).setRGB(0.66, 0.62, 0.66).multiplyScalar(level);
+    (this.#uniforms['uKey']!.value as THREE.Color).copy(key).multiplyScalar(level);
+    (this.#uniforms['uFill']!.value as THREE.Color).copy(fill).multiplyScalar(level);
+    (this.#uniforms['uRim']!.value as THREE.Color).copy(rim).multiplyScalar(level);
     (this.#uniforms['uRimDir']!.value as THREE.Vector2).set(0.85 * side, 0.5);
   }
 
@@ -429,25 +431,35 @@ export class Figure implements Actor {
     const late = this.#settle.value;
     for (const arm of pose.arm) arm.alpha = 0;
     // Saída: a mão pousada sobe da mesa; a mão levantada desce para trás do tampo.
-    if (this.#swap < 0.6 && this.#from !== this.#arm) {
+    // A troca é um corte seco, no meio do movimento e do piscar de olhos: duas mãos transparentes eram um fantasma.
+    if (this.#from !== this.#arm) {
       const old = pose.arm[this.#from]!;
-      old.alpha = 1 - clamp((this.#swap - 0.42) / 0.16);
+      old.alpha = this.#swap < CUT ? 1 : 0;
       old.angle = this.#from === 0 ? 0 : -0.35 * away * away;
       old.drop = this.#from === 0 ? 0 : 150 * away * away;
     }
     const next = pose.arm[this.#arm]!;
-    next.alpha = this.#from === this.#arm ? 1 : clamp((this.#swap - 0.4) / 0.14);
+    if (this.#from === this.#arm || this.#swap >= CUT) next.alpha = 1;
     next.angle = this.#arm === 0 ? 0 : late * -0.42 + drift(time * 0.7, 31) * 0.012;
     next.drop = this.#arm === 0 ? 0 : Math.max(-6, late * 120);
 
     if (this.#tap > 0) this.#tap -= dt;
     pose.tap = clamp(this.#tap * 3);
     pose.beat = time * 17;
-    const leave = this.#from === 0 && this.#swap < 0.6 ? away * away * 0.5 : 0;
+    const leave = this.#from === 0 && this.#swap < CUT ? away * away * 0.5 : 0;
     // Acima disto a manga deixava ver o corte do antebraço.
     const reach = (v: number) => clamp(0.24 * Math.tanh(v / 0.24), -0.015, 0.24);
+    const landed = this.#strike >= STRIKE;
+    this.#strike += dt;
+    if (!landed && this.#strike >= STRIKE) {
+      this.#pitch.kick(-5.5);
+      this.#squash.kick(-1.1);
+      this.#headY.kick(70);
+      this.#earring.kick(3.2);
+      this.#liftL.kick(1.1);
+    }
     pose.liftL = reach(this.#liftL.update(dt) * 0.55);
-    pose.liftR = reach(this.#liftR.update(dt) * 0.55 + leave + (this.#arm === 0 && this.#from !== 0 ? Math.max(0, late) * 0.42 : 0));
+    pose.liftR = reach(this.#liftR.update(dt) * 0.55 + leave + (this.#arm === 0 && this.#from !== 0 ? Math.max(0, late) * 0.42 : 0) + strike(this.#strike) * 0.6);
   }
 
   #face(dt: number, time: number): void {
@@ -518,6 +530,18 @@ export class Figure implements Actor {
     this.surface.geometry.dispose();
     for (const material of this.#materials) material.dispose();
   }
+}
+
+/** Instante da troca de braço, na escala de `#swap`. */
+const CUT = 0.45;
+/** Quando a mão chega à mesa. */
+const STRIKE = 0.42;
+/** Altura da mão na pancada: sobe a travar, pára, cai a acelerar e ressalta um nada. */
+function strike(t: number): number {
+  if (t < 0.2) return 1 - (1 - t / 0.2) ** 3;
+  if (t < 0.35) return 1;
+  if (t < STRIKE) return 1 - ((t - 0.35) / (STRIKE - 0.35)) ** 2;
+  return t < STRIKE + 0.13 ? 0.07 * Math.sin(((t - STRIKE) / 0.13) * Math.PI) : 0;
 }
 
 /** Desfaz a regularidade da fala. */

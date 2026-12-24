@@ -104,7 +104,7 @@ export class Puppet implements Actor {
   readonly character: Character;
   readonly root = new THREE.Group();
   readonly surface: THREE.Mesh;
-  readonly frames = { face: [514, 285, 400], eyes: [514, 278, 330] } as const;
+  readonly frames = { face: [514, 285, 400], eyes: [514, 278, 330], bust: [512, 512, 1024] } as const;
   readonly reflection: THREE.Mesh;
   readonly material: THREE.ShaderMaterial;
   readonly #contact: THREE.Mesh;
@@ -317,10 +317,11 @@ export class Puppet implements Actor {
   }
 
   /** Luz ambiente da sala sobre a pintura. */
-  relight(key: THREE.Color, fill: THREE.Color, rim: THREE.Color, side: number): void {
-    (this.#uniforms['uKey']!.value as THREE.Color).copy(key);
-    (this.#uniforms['uFill']!.value as THREE.Color).copy(fill);
-    (this.#uniforms['uRim']!.value as THREE.Color).copy(rim);
+  relight(key: THREE.Color, fill: THREE.Color, rim: THREE.Color, side: number, level: number): void {
+    (this.#uniforms['uAmbient']!.value as THREE.Color).setRGB(0.66, 0.62, 0.66).multiplyScalar(level);
+    (this.#uniforms['uKey']!.value as THREE.Color).copy(key).multiplyScalar(level);
+    (this.#uniforms['uFill']!.value as THREE.Color).copy(fill).multiplyScalar(level);
+    (this.#uniforms['uRim']!.value as THREE.Color).copy(rim).multiplyScalar(level);
     (this.#uniforms['uRimDir']!.value as THREE.Vector2).set(0.85 * side, 0.5);
   }
 

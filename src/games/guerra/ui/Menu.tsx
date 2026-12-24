@@ -7,11 +7,11 @@ import * as THREE from 'three';
 import { Icon, Swords, type IconName } from './icons.tsx';
 import { Speech } from './Overlay.tsx';
 
-export type Panel = 'play' | 'rules' | 'tests' | 'settings' | 'history' | 'ranking';
+export type Panel = 'play' | 'rivals' | 'rules' | 'tests' | 'settings' | 'history' | 'ranking';
 
 const ITEMS: readonly { readonly panel: Panel; readonly label: string; readonly icon: IconName }[] = [
+  { panel: 'rivals', label: 'Rivais', icon: 'duel' },
   { panel: 'rules', label: 'Regras', icon: 'book' },
-  { panel: 'tests', label: 'Testes', icon: 'flask' },
   { panel: 'history', label: 'Histórico', icon: 'clock' },
   { panel: 'ranking', label: 'Ranking', icon: 'crown' },
   { panel: 'settings', label: 'Configurações', icon: 'gear' },

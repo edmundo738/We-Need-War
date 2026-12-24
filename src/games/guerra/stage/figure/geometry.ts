@@ -112,6 +112,11 @@ export const FIGURE_SIZE = 4.3;
 /** Distância entre camadas. Mais do que isto e, vistas de lado, o cabelo de trás descola das tranças. */
 const RELIEF = 0.42;
 
+/** Pontos da coluna onde se dobra o tronco, em pixels da pintura. */
+const SPINE = 164;
+const SPINE_TOP = -80;
+const SPINE_STEP = 8;
+
 const clamp = (v: number, low = 0, high = 1): number => Math.min(high, Math.max(low, v));
 const smooth = (a: number, b: number, v: number): number => {
   const t = clamp((v - a) / (b - a));
@@ -146,6 +151,12 @@ export class FigureGeometry {
   readonly rest: Float32Array;
   readonly #movers: Mover[] = [];
   readonly #at = { x: 0, y: 0 };
+  readonly #hidden = new Set<Part>();
+  /** Tronco dobrado, de cima para baixo: largura, desvio, altura e avanço. */
+  readonly #spine = new Float32Array(SPINE * 4);
+  readonly #lips: [x: number, top: number, bottom: number][] = [];
+  #cos = 1;
+  #sin = 0;
 
   constructor(rig: FigureRig) {
     this.rig = rig;
@@ -293,7 +304,7 @@ export class FigureGeometry {
     } else if (piece.startsWith('braid')) {
       nx = x / 230;
       // A de fora faz a silhueta: o contraluz continua nela, só na borda exterior.
-      if (piece === 'braidC') rim = (1 - s) * smooth(0, 0.06, t);
+      if (piece === 'braidC') rim = 0.8 * (1 - s) ** 3 * smooth(0, 0.06, t);
     } else if (part.kind === KIND.eye || part.kind === KIND.inside) nx = ny = 0;
     else {
       nx = u * 0.85;
@@ -308,7 +319,19 @@ export class FigureGeometry {
   // ---------- Movimento ----------
 
   deform(pose: Pose): void {
+    this.#cos = Math.cos(pose.roll);
+    this.#sin = Math.sin(pose.roll);
+    this.#bend(pose);
+    for (let c = 0; c < this.rig.mouth.length; c++) this.#lips[c] = this.#line(pose, c);
     for (let i = 0; i < this.parts.length; i++) this.#movers[i]!(pose, this.parts[i]!);
+  }
+
+  /** Peça invisível: encolhe para um ponto, uma vez só, e não gasta contas nem pixels. */
+  #hide(part: Part): void {
+    if (this.#hidden.has(part)) return;
+    this.#hidden.add(part);
+    this.position.fill(0, part.start * 3, (part.start + part.count) * 3);
+    for (let i = part.start; i < part.start + part.count; i++) this.extra[i * 4 + 2] = 0;
   }
 
   /**
@@ -322,35 +345,49 @@ export class FigureGeometry {
     const bulge = Math.sqrt(Math.max(0, 1 - u * u)) * Math.sqrt(Math.max(0, 1 - v * v)) * depth;
     const dx = x + pose.yaw * (9 + 33 * bulge) - pivot[0];
     const dy = y - pose.pitch * (5 + 21 * bulge) - pivot[1];
-    const c = Math.cos(pose.roll);
-    const s = Math.sin(pose.roll);
+    const c = this.#cos;
+    const s = this.#sin;
     this.#at.x = pivot[0] + dx * c - dy * s + pose.headX;
     this.#at.y = pivot[1] + dx * s + dy * c + pose.headY;
     return this.#at;
   }
 
-  /** Osso do tronco, comum a todas as peças: por isso nunca se abrem frestas entre elas. Fecha as contas em unidades do mundo. */
-  #put(pose: Pose, i: number, x: number, y: number, z: number, alpha = 1): void {
-    const { rig, position, extra } = this;
-    const { axis, table } = rig;
-    extra[i * 4 + 2] = alpha;
-    if (alpha <= 0) {
-      // Peça invisível: encolhe para um ponto e não gasta pixels.
-      position[i * 3] = position[i * 3 + 1] = position[i * 3 + 2] = 0;
-      return;
-    }
-    const h = clamp((table - y) / 520, 0, 1.6);
-    const w = Math.min(1, h);
-    y -= 2.8 * pose.breath * w * w + pose.shrug * smooth(900, 540, y);
-    x += (x - axis) * 0.007 * pose.breath * smooth(980, 700, y) * smooth(470, 560, y);
-    x += pose.lean * h ** 1.4;
-    const near = 1 + pose.forward * 0.05 * h;
-    x = axis + (x - axis) * near * (1 - pose.squash * 0.4);
-    y = table - (table - y) * (1 + pose.squash) * (1 + pose.forward * 0.014 * h);
+  /**
+   * Osso do tronco, comum a todas as peças: por isso nunca se abrem frestas entre elas.
+   * Só depende da altura, e por isso faz-se uma vez por quadro numa coluna de pontos em vez de uma vez por vértice.
+   */
+  #bend(pose: Pose): void {
+    const { rig } = this;
+    const { table } = rig;
     const unit = FIGURE_SIZE / rig.canvas;
-    position[i * 3] = (x - axis) * unit;
-    position[i * 3 + 1] = (table - y) * unit;
-    position[i * 3 + 2] = z * RELIEF + pose.forward * 0.16 * h;
+    const spine = this.#spine;
+    for (let n = 0; n < SPINE; n++) {
+      const y = SPINE_TOP + n * SPINE_STEP;
+      const h = clamp((table - y) / 520, 0, 1.6);
+      const w = Math.min(1, h);
+      const up = 2.8 * pose.breath * w * w + pose.shrug * smooth(900, 540, y);
+      const chest = 0.007 * pose.breath * smooth(980, 700, y) * smooth(470, 560, y);
+      const near = (1 + pose.forward * 0.05 * h) * (1 - pose.squash * 0.4) * unit;
+      spine[n * 4] = (1 + chest) * near;
+      spine[n * 4 + 1] = pose.lean * h ** 1.4 * near;
+      spine[n * 4 + 2] = (table - y + up) * (1 + pose.squash) * (1 + pose.forward * 0.014 * h) * unit;
+      spine[n * 4 + 3] = pose.forward * 0.16 * h;
+    }
+  }
+
+  /** Põe o vértice no tronco e fecha as contas em unidades do mundo. */
+  #put(i: number, x: number, y: number, z: number, alpha = 1): void {
+    const spine = this.#spine;
+    const k = (y - SPINE_TOP) / SPINE_STEP;
+    const n = k < 0 ? 0 : k > SPINE - 2 ? SPINE - 2 : k | 0;
+    const f = k - n;
+    const a = n * 4;
+    const at = (j: number): number => spine[a + j]! + (spine[a + 4 + j]! - spine[a + j]!) * f;
+    const { position } = this;
+    position[i * 3] = (x - this.rig.axis) * at(0) + at(1);
+    position[i * 3 + 1] = at(2);
+    position[i * 3 + 2] = z * RELIEF + at(3);
+    this.extra[i * 4 + 2] = alpha;
   }
 
   #bulge(x: number, y: number): number {
@@ -374,7 +411,7 @@ export class FigureGeometry {
     this.#each(part, (i, x, y) => {
       const [dx, dy] = this.#drape(pose, x, y);
       const t = clamp((y - 210) / 480);
-      this.#put(pose, i, x + dx + pose.curtain * t * t, y + dy, -0.28);
+      this.#put(i, x + dx + pose.curtain * t * t, y + dy, -0.28);
     });
   };
 
@@ -382,14 +419,14 @@ export class FigureGeometry {
     this.#each(part, (i, x, y) => {
       const neck = smooth(505, 385, y) * 0.62;
       const at = this.#turn(pose, x, y, 0.15);
-      this.#put(pose, i, x + (at.x - x) * neck, y + (at.y - y) * neck, 0.02);
+      this.#put(i, x + (at.x - x) * neck, y + (at.y - y) * neck, 0.02);
     });
   };
 
   #head(depth: number): Mover {
     return (pose, part) => this.#each(part, (i, x, y) => {
       const at = this.#turn(pose, x, y, depth);
-      this.#put(pose, i, at.x, at.y, 0.1 + this.#bulge(x, y) * 0.28 * Math.max(0, depth));
+      this.#put(i, at.x, at.y, 0.1 + this.#bulge(x, y) * 0.28 * Math.max(0, depth));
     });
   }
 
@@ -398,7 +435,7 @@ export class FigureGeometry {
       const at = this.#turn(pose, x, y, capDepth(y));
       // As pontas de fora recuam até ao cabelo de trás, onde se prendem.
       const side = smooth(100, 145, Math.abs(x - this.rig.axis)) * smooth(90, 190, y);
-      this.#put(pose, i, at.x, at.y, 0.13 + this.#bulge(x, y) * 0.28 - 0.38 * side);
+      this.#put(i, at.x, at.y, 0.13 + this.#bulge(x, y) * 0.28 - 0.38 * side);
     });
   };
 
@@ -410,7 +447,7 @@ export class FigureGeometry {
       const at = this.#turn(pose, x, y + jaw * smooth(352, 402, y), 1 + tip * 0.3);
       const fx = at.x;
       const fy = at.y;
-      this.#put(pose, i, fx, fy, 0.1 + this.#bulge(x, y) * 0.28 + tip * 0.05);
+      this.#put(i, fx, fy, 0.1 + this.#bulge(x, y) * 0.28 + tip * 0.05);
       // Sombra do cabelo na testa: o mesmo ponto, visto na peça do cabelo, com a luz a cair de cima.
       const hair = this.#turn(pose, x, y, capDepth(y));
       this.extra[i * 4] = x + (fx - hair.x);
@@ -458,7 +495,7 @@ export class FigureGeometry {
         const i = part.start + q * row + c;
         const y = y0 + ((y1 - y0) * q) / part.rows;
         const at = this.#turn(pose, part.mirror ? 2 * rig.axis - x : x, y, 0.98);
-        this.#put(pose, i, at.x, at.y, 0.1 + this.#bulge(x, y) * 0.28);
+        this.#put(i, at.x, at.y, 0.1 + this.#bulge(x, y) * 0.28);
         this.extra[i * 4] = ((x - px) / r) * flip;
         this.extra[i * 4 + 1] = (y - py) / r;
         // Sombra da pálpebra sobre o olho, medida em pixels desde a pestana.
@@ -476,7 +513,7 @@ export class FigureGeometry {
       const p = strip.line[c]!;
       const [up, down] = this.#lids(pose, part.mirror, p[0]);
       const at = this.#turn(pose, x, p[1] + (lash ? up : down) + (r === 0 ? -strip.up * thick : strip.down), 1.02);
-      this.#put(pose, i, at.x, at.y, 0.11 + this.#bulge(x, p[1]) * 0.28);
+      this.#put(i, at.x, at.y, 0.11 + this.#bulge(x, p[1]) * 0.28);
     });
   };
 
@@ -488,7 +525,7 @@ export class FigureGeometry {
       const s = c / part.cols;
       const dy = tilt * (s * 1.35 - 0.6) * 9 - lift - pose.arch * Math.sin(Math.PI * Math.min(1, s * 1.25)) * 5;
       const at = this.#turn(pose, x + flip * Math.max(0, tilt) * s * s * 5, y + dy, 1.05);
-      this.#put(pose, i, at.x, at.y, 0.11 + this.#bulge(x, y) * 0.28);
+      this.#put(i, at.x, at.y, 0.11 + this.#bulge(x, y) * 0.28);
     });
   };
 
@@ -511,10 +548,10 @@ export class FigureGeometry {
     const { up, down } = this.rig.strips[top ? 'lipT' : 'lipB'];
     const thick = (1 - pose.press * 0.38) * (1 - pose.open * (top ? 0.18 : 0.12)) * (1 - Math.max(0, pose.wide) * 0.1);
     this.#each(part, (i, _x, _y, c, r) => {
-      const [x, y0, y1] = this.#line(pose, c);
+      const [x, y0, y1] = this.#lips[c]!;
       const v = -up + (r / part.rows) * (up + down);
       const at = this.#turn(pose, x, (top ? y0 : y1) + v * thick, 1.08);
-      this.#put(pose, i, at.x, at.y, 0.12 + this.#bulge(x, y0) * 0.28);
+      this.#put(i, at.x, at.y, 0.12 + this.#bulge(x, y0) * 0.28);
     });
   };
 
@@ -522,12 +559,12 @@ export class FigureGeometry {
     const { atlas, pieces } = this.rig;
     const [ux, uy, uw, uh] = pieces[pose.clench > 0.5 ? 'clench' : 'cave']!.uv;
     const shut = pose.open < 0.02;
+    const [, m0, m1] = this.#lips[part.cols / 2]!;
     this.#each(part, (i, _x, _y, c, r) => {
-      const [x, y0, y1] = this.#line(pose, c);
+      const [x, y0, y1] = this.#lips[c]!;
       const y = y0 + ((y1 - y0) * r) / part.rows;
       const at = this.#turn(pose, x, y, 1.02);
-      this.#put(pose, i, at.x, at.y, 0.1 + this.#bulge(x, y) * 0.28, shut ? 0 : 1);
-      const [, m0, m1] = this.#line(pose, part.cols / 2);
+      this.#put(i, at.x, at.y, 0.1 + this.#bulge(x, y) * 0.28, shut ? 0 : 1);
       const v = pose.clench > 0.5 ? 0.53 + (y - (m0 + m1) / 2) / 40 : 0.14 + (y - m0) / 34;
       this.extra[i * 4] = (ux + 4 + (c / part.cols) * (uw - 8)) / atlas[0];
       this.extra[i * 4 + 1] = (uy + 4 + clamp(v) * (uh - 8)) / atlas[1];
@@ -569,8 +606,8 @@ export class FigureGeometry {
       // As de trás nascem à profundidade da cortina e só depois passam para a frente dos ombros.
       const z = front ? 0.34 - 0.12 * (r / n) : -0.28 + 0.44 * smooth(0, 0.7, r / n);
       const i = part.start + r * 2;
-      this.#put(pose, i, x - nx * flip, y - ny * flip, z);
-      this.#put(pose, i + 1, x + nx * flip, y + ny * flip, z);
+      this.#put(i, x - nx * flip, y - ny * flip, z);
+      this.#put(i + 1, x + nx * flip, y + ny * flip, z);
     }
   };
 
@@ -587,7 +624,7 @@ export class FigureGeometry {
     this.#each(part, (i, x, y) => {
       const dx = (x - hx) * thin;
       const dy = y - hook[1];
-      this.#put(pose, i, x0 + dx * c + dy * s, y0 - dx * s + dy * c, 0.32);
+      this.#put(i, x0 + dx * c + dy * s, y0 - dx * s + dy * c, 0.32);
     });
   };
 
@@ -601,6 +638,8 @@ export class FigureGeometry {
       const state = pose.arm[which]!;
       const mirror = right && which === 0;
       const alpha = right ? state.alpha : 1;
+      if (alpha <= 0) return this.#hide(part);
+      this.#hidden.delete(part);
       const angle = right ? (which === 0 ? pose.liftR : state.angle) : pose.liftL;
       this.#each(part, (i, x, y) => {
         const lx = mirror ? 2 * axis - x : x;
@@ -608,7 +647,7 @@ export class FigureGeometry {
           ? 0.4 * smooth(270, 190, lx) * smooth(690, 860, y)
           : 0.35 * smooth(700, 760, x) * smooth(900, 760, y) * smooth(640, 690, y);
         const [rx, ry] = spin(lx, y, elbow, -angle * pull);
-        this.#put(pose, i, mirror ? 2 * axis - rx : rx, ry, 0.1, alpha);
+        this.#put(i, mirror ? 2 * axis - rx : rx, ry, 0.1, alpha);
       });
     };
   }
@@ -620,6 +659,8 @@ export class FigureGeometry {
       const state = pose.arm[which]!;
       const mirror = right && which === 0;
       const alpha = right ? state.alpha : 1;
+      if (alpha <= 0) return this.#hide(part);
+      this.#hidden.delete(part);
       const angle = right ? (which === 0 ? pose.liftR : state.angle) : pose.liftL;
       // Punho no queixo: a mão acompanha a cabeça, o cotovelo fica na mesa.
       const chin = which === 1 ? this.#turn(pose, 560, 400, 0.75) : null;
@@ -637,12 +678,14 @@ export class FigureGeometry {
             const finger = smooth(395, 470, lx) * smooth(905, 940, y);
             ry -= pose.tap * finger * 11 * Math.max(0, Math.sin(pose.beat - (y - 930) * 0.055));
           }
-          this.#put(pose, i, mirror ? 2 * axis - rx : rx, ry, 0.26 + 0.16 * smooth(180, 460, lx), alpha);
+          this.#put(i, mirror ? 2 * axis - rx : rx, ry, 0.26 + 0.16 * smooth(180, 460, lx), alpha);
           return;
         }
         const [rx, ry] = spin(x, y, rim, -angle);
         const follow = chin ? smooth(rim[1] - 20, head.pivot[1], y) : 0;
-        this.#put(pose, i, rx + cx * follow, ry + cy * follow + state.drop, 0.3 + 0.14 * smooth(rim[1], rim[1] - 260, y), alpha);
+        // A descer, a ponta do antebraço fica dentro da manga em vez de sair por baixo dela.
+        const low = Math.min(ry + state.drop, Math.max(ry, rim[1] + 6));
+        this.#put(i, rx + cx * follow, low + cy * follow, 0.3 + 0.14 * smooth(rim[1], rim[1] - 260, y), alpha);
       });
     };
   }
@@ -652,6 +695,8 @@ export class FigureGeometry {
 const capDepth = (y: number): number => 0.12 + 0.86 * smooth(70, 200, y);
 
 function spin(x: number, y: number, [px, py]: Point, angle: number): [number, number] {
+  // Um braço pousado não roda: quase todos os quadros passam por aqui.
+  if (Math.abs(angle) < 1e-4) return [x, y];
   const c = Math.cos(angle);
   const s = Math.sin(angle);
   return [px + (x - px) * c - (y - py) * s, py + (x - px) * s + (y - py) * c];

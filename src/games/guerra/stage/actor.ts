@@ -9,7 +9,7 @@ export interface Gaze {
 
 /** Enquadramento na pintura: centro e largura, em pixels. A altura vem do formato do retrato. */
 export type Frame = readonly [x: number, y: number, span: number];
-export type Crop = 'face' | 'eyes';
+export type Crop = 'face' | 'eyes' | 'bust';
 
 export type Gesture = 'nod' | 'shake' | 'slam' | 'hop' | 'recoil' | 'tap' | 'lean';
 
@@ -30,8 +30,8 @@ export interface Actor {
   flash(color: THREE.ColorRepresentation, amount?: number): void;
   /** Fora de jogo: perde a cor e afunda-se na cadeira, mas continua a assistir. */
   slump(out: boolean): void;
-  /** Luz ambiente da sala sobre a pintura. */
-  relight(key: THREE.Color, fill: THREE.Color, rim: THREE.Color, side: number): void;
+  /** Luz da sala sobre a pintura. `level` escurece quem não está em foco. */
+  relight(key: THREE.Color, fill: THREE.Color, rim: THREE.Color, side: number, level: number): void;
   /** Por baixo do queixo: os balões saem daqui e nunca tapam a cara. */
   chin(target: THREE.Vector3): THREE.Vector3;
   /** Posição da boca no mundo. */
