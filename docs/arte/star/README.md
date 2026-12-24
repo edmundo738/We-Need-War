@@ -88,12 +88,36 @@ python scripts/rig-star.py --qa /tmp/qa
 python scripts/qa-figura.py star /tmp/qa
 ```
 
-Sai `src/games/guerra/art/star/atlas.webp` (2048×1984, 650 KB) e `rig.json` (35 peças).
+Sai `src/games/guerra/art/star/atlas.webp` (2048×1088, 330 KB) e `rig.json` (35 peças).
 
 ### As medidas
 
 `scripts/medir-star.py` lê o mestre e imprime onde estão os olhos, a boca, o queixo, a risca do cabelo, a
 gargantilha e as mãos, e grava `/tmp/s/medidas.png` com tudo marcado. As constantes do `rig-star.py` saem daí.
+
+### As três poses do braço
+
+Cada pose é uma folha inteira, pintada na mesma tela do mestre: a mão no queixo (`pose-queixo`) e a palma aberta
+(`pose-mao-aberta`, guardada espelhada, porque a mão levantada está do lado esquerdo da folha). Da folha saem três
+peças — a manga (`jackR`), a mão com o antebraço (`foreR`) e a boca da manga (`cuffR`) — e **nada mais**: o corpo
+não leva nem as mãos nem as mangas da pose 0, senão viam-se três mãos e uma manga a mais quando ela levanta o braço.
+
+O que parte estas peças, e o que ficou aprendido a fazer:
+
+- A **pulseira listrada** corta a mancha de pele em duas. A mão, a pulseira e o antebraço são apanhados juntos: às
+  manchas de pele somam-se os pixels dentro de uma caixa sobre a pulseira (tudo menos o traço preto), fecha-se por
+  dentro e dilata-se 9 px. Sem isto o `foreR1` saía com 14×14.
+- O contorno é o da mancha **tal e qual**, sem `snap`: o `snap` encolhia-o para dentro e deixava um vão entre o
+  braço e a manga.
+- O azul do casaco é medido **em cada folha**. Medido no mestre e usado na folha da palma, a manga saía com o
+  pescoço do sítio errado — 969×960, a figura toda.
+- A manga é pintada **outra vez atrás do braço** (`under`, a dilatação do braço por 41 px): no vão da boca da manga
+  vê-se o braço, e não o cenário.
+- As peças ficam onde a folha as pintou, por isso `enter` é `[0, 0]`: rodar a pose em volta do cotovelo do mestre
+  arrancava a palma do braço. A pose do queixo guarda só o `hold`, que leva a mão com a cabeça.
+
+`python3 /tmp/pose.py 1` (ou `0`, ou `2`) compõe o atlas como o motor o desenha, peça a peça, e é assim que se vê
+uma pose sem abrir o jogo.
 
 ## Limites, ditos antes de os perguntarem
 

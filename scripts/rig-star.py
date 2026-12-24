@@ -139,7 +139,7 @@ def limb(rgba, sleeve, hand, opening, lip, under, behind=None):
     inside = poly(opening, 0.7)
     cloth[..., 3] *= 1 - np.clip(cv2.dilate(arm, np.ones((3, 3))), 0, 1)
     _, label, stats, _ = cv2.connectedComponentsWithStats((cloth[..., 3] > 30).astype(np.uint8))
-    cloth[..., 3] *= cv2.dilate((stats[:, 4] > 400).astype(np.uint8)[label] * (label > 0).astype(np.uint8), np.ones((3, 3)))
+    cloth[..., 3] *= cv2.dilate((stats[:, 4] > 150).astype(np.uint8)[label] * (label > 0).astype(np.uint8), np.ones((3, 3)))
     cloth = seal(tuck(cloth, hand, 8, 4) if behind is None else mix(behind, cloth, cloth[..., 3] / 255))
     cloth[..., 3] *= np.clip(sleeve + inside, 0, 1)
     rim = inside * (1 - poly(shrink(opening, 2), 0.7))
@@ -409,10 +409,38 @@ def hand_of(image, seed, grow=4):
     return trace([tuple(p) for p in path[::4]], image, reach=3, stiff=40, out=0.6), patch
 
 
+def navy_of(image):
+    """O azul do casaco, na própria folha: cada pose tem a sua."""
+    bb, gg, rr = image[..., 0], image[..., 1], image[..., 2]
+    return ((bb > 40) & (bb - rr > 20) & (bb > gg - 6) & (rr < 150)).astype(np.float32)
+
+
+def arm_of(image, seeds, pens=(), close=71):
+    """A mão com o antebraço, numa das folhas de pose.
+
+    As manchas de pele dos pontos dados, mais o que estiver dentro de `pens` (a pulseira listrada, que é escura e
+    parte a mancha em duas), tudo fechado por cima do que separa os pedaços."""
+    bb, gg, rr = image[..., 0], image[..., 1], image[..., 2]
+    skin = ((rr > 165) & (rr - bb > 50) & (gg > 120) & (rr > gg)).astype(np.float32)
+    m = np.zeros_like(skin)
+    for seed in seeds:
+        m = np.maximum(m, blob(skin, seed, 4))
+    ink = (np.max(image, axis=2) < 60).astype(np.float32)
+    for x0, y0, x1, y1 in pens:
+        spot = np.zeros_like(m)
+        spot[y0:y1, x0:x1] = 1
+        m = np.maximum(m, spot * (1 - ink))
+    # Fecha os buracos por dentro, mas não estica o contorno: um fecho maior engolia a manga e abria-lhe um buraco.
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (25, 25)))
+    m = np.clip(cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))), 0, 1)
+    # O contorno é o da mancha, tal e qual: o `snap` encolhia-o para dentro e deixava um vão entre o braço e a manga.
+    return [tuple(p) for p in rim_of(m)[::3]], m
+
+
 handL, patchL = hand_of(master, (350, 960))
 handR, patchR = hand_of(master, (670, 960))
-hand1, patch1 = hand_of(chin, (610, 470))
-hand2, patch2 = hand_of(palm, (820, 480))
+hand1, patch1 = arm_of(chin, [(560, 470), (660, 700), (780, 650)], pens=[(660, 490, 760, 596)])
+hand2, patch2 = hand_of(palm, (870, 470))
 drawn.update(handL=handL, handR=handR, hand1=hand1, hand2=hand2)
 
 SEAM = [(700, 300), (700, 620), (706, 800), (712, 1040)]
@@ -424,6 +452,12 @@ OPEN_L = [(196, 828), (232, 812), (272, 806), (312, 812), (340, 828), (336, 856)
 LIP_L = [(196, 828), (232, 812), (272, 806), (312, 812), (340, 828), (338, 852), (302, 840), (262, 838), (220, 844)]
 OPEN_R = [(688, 848), (720, 832), (760, 826), (800, 832), (832, 848), (828, 876), (792, 866), (754, 864), (714, 870)]
 LIP_R = [(688, 848), (720, 832), (760, 826), (800, 832), (832, 848), (830, 872), (794, 860), (754, 858), (712, 864)]
+# As bocas das mangas levantadas, lidas nas folhas das poses: no queixo, o punho listrado está em (500..596, 462..522);
+# na palma aberta, em (636..716, 406..458). Antes eram números inventados, e o punho saía na cintura.
+OPEN_1 = [(736, 702), (800, 690), (856, 708), (862, 750), (804, 772), (744, 748)]
+LIP_1 = [(736, 702), (800, 690), (856, 708), (864, 754), (802, 778), (740, 752)]
+OPEN_2 = [(818, 550), (880, 540), (936, 558), (944, 600), (886, 618), (824, 598)]
+LIP_2 = [(818, 550), (880, 540), (936, 558), (946, 604), (884, 622), (820, 600)]
 
 sleeveL = np.clip(blob(navy, (250, 700), 4) + poly(LIP_L, 0.7), 0, 1)
 sleeveR = np.clip(blob(navy, (770, 700), 4) + poly(LIP_R, 0.7), 0, 1)
@@ -431,17 +465,22 @@ layers['jackL'], layers['foreL'], layers['cuffL'] = limb(kMaster, sleeveL * left
 layers['jackR0'], layers['foreR0'], layers['cuffR0'] = limb(kMaster, sleeveR, handR, OPEN_R, LIP_R, 15)
 
 # Pose 1: a mão no queixo. Pose 2: a palma aberta.
-sleeve1 = np.clip(blob((kChin[..., 3] > 40).astype(np.float32), (700, 800), 4), 0, 1)
+sleeve1 = np.clip(blob(navy_of(chin), (860, 800), 4) + blob(navy_of(chin), (820, 640), 4), 0, 1)
 hand1_mask = poly(hand1, 0.6)
-OPEN_1 = [(640, 700), (690, 686), (742, 690), (780, 712), (776, 740), (730, 726), (686, 724), (650, 732)] if False else \
-         [(640, 700), (690, 686), (742, 690), (780, 712), (776, 740), (730, 726), (686, 724), (650, 732)]
-LIP_1 = OPEN_1
-layers['jackR1'], layers['foreR1'], layers['cuffR1'] = limb(kChin, sleeve1, hand1, OPEN_1, LIP_1, 3)
+# A manga por baixo do braço: a folha pinta o braço por cima dela, e no vão da boca da manga é o braço que se vê.
+under1 = cut(kChin, np.clip(cv2.dilate(poly(hand1, 0.6), np.ones((41, 41))), 0, 1))
+layers['jackR1'], layers['foreR1'], layers['cuffR1'] = limb(kChin, sleeve1, hand1, OPEN_1, LIP_1, 3, under1)
 
-sleeve2 = np.clip(blob((kPalm[..., 3] > 40).astype(np.float32), (700, 800), 4), 0, 1)
-OPEN_2 = [(700, 720), (748, 706), (796, 710), (828, 730), (824, 758), (782, 744), (740, 742), (710, 752)]
-LIP_2 = OPEN_2
-layers['jackR2'], layers['foreR2'], layers['cuffR2'] = limb(kPalm, sleeve2, hand2, OPEN_2, LIP_2, 3)
+sleeve2 = np.clip(blob(navy_of(palm), (900, 800), 4), 0, 1)
+under2 = cut(kPalm, np.clip(cv2.dilate(poly(hand2, 0.6), np.ones((41, 41))), 0, 1))
+layers['jackR2'], layers['foreR2'], layers['cuffR2'] = limb(kPalm, sleeve2, hand2, OPEN_2, LIP_2, 3, under2)
+
+# O corpo do mestre já traz pintadas as mãos e as mangas da pose 0. Nas outras poses quem as põe são as peças do
+# braço: se ficassem no corpo, viam-se três mãos e uma manga a mais. O ombro fica, porque as três poses o pintam
+# quase igual e é por baixo dele que a manga entra.
+carried = np.clip(sleeveL + sleeveR + poly(OPEN_L, 0.7) + poly(OPEN_R, 0.7), 0, 1) * step(628, 640, Y)
+hands0 = np.clip(cv2.dilate(np.clip(poly(handL, 0.6) + poly(handR, 0.6), 0, 1), np.ones((7, 7))), 0, 1)
+layers['body'][..., 3] *= 1 - np.clip(carried + hands0, 0, 1)
 
 # ---------- Medidas ----------
 
@@ -491,8 +530,8 @@ pack('star', layers, loose, {
     'arms': [
         {'elbow': [230, 800], 'rim': [280, 856], 'wrist': [300, 880], 'pull': [0.92, [60, 200], [690, 850]],
          'near': [200, 520], 'fingers': [60, 300, 830, 1024]},
-        {'elbow': [700, 860], 'rim': [660, 560], 'enter': [-0.6, 0], 'wrist': [606, 470], 'pull': [0.3, [720, 780], [930, 790], [620, 680]],
+        {'elbow': [700, 860], 'rim': [660, 560], 'enter': [0, 0], 'wrist': [606, 470], 'pull': [0.3, [720, 780], [930, 790], [620, 680]],
          'hold': [512, 436]},
-        {'elbow': [790, 880], 'rim': [800, 560], 'enter': [0.85, 0], 'wrist': [812, 480], 'pull': [0.3, [700, 790], [930, 790], [700, 760]]},
+        {'elbow': [790, 880], 'rim': [800, 560], 'enter': [0, 0], 'wrist': [812, 480], 'pull': [0.3, [700, 790], [930, 790], [700, 760]]},
     ],
 })
