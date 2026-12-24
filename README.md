@@ -4,9 +4,10 @@ We Need War é o jogo. Lá dentro, à mesa, joga-se **GUERRA!**, um jogo de cart
 
 Esta versão traz a GUERRA! completa, de 2 a 10 jogadores. À tua frente sentam-se a **Zuleika Zulu Zimbo**, a
 **Star White Bloom** e a **Nami Senji**; a partir de cinco juntam-se os gatos da casa. Joga-se em quatro salas:
-Tóquio neon, casino luxuoso, mansão anime e cidade urbana.
+Tóquio neon, casino luxuoso, mansão anime e cidade urbana. Em **Rivais** conheces cada uma antes de a desafiar.
 
 ![Menu](docs/arte/capturas/menu.webp)
+![Rivais](docs/arte/capturas/rivais.webp)
 ![Guerra](docs/arte/capturas/guerra.webp)
 
 ## Como se joga com as mãos
@@ -45,7 +46,11 @@ src/games/guerra/
   art/                pinturas usadas no jogo
 tests/
 docs/REGRAS.md        estado de cada regra e questões por validar
-docs/arte/            referências, pinturas de origem e capturas
+docs/arte/            direcção artística, auditoria, referências e pinturas de origem
+  DIRECAO.md          o que se procura, regras de desenho e decisões
+  AUDITORIA.md        o que estava mal, o que se resolveu e o que falta
+  zuleika/            ficha, camadas, malha, animação e verificação
+scripts/              preparação da arte: `rig-zuleika.py` recorta, `qa-zuleika.py` verifica
 ```
 
 - **O motor decide tudo.** Recebe comandos (`dispatch`) e devolve eventos, ou recusa com um motivo. Cada comando
@@ -54,8 +59,9 @@ docs/arte/            referências, pinturas de origem e capturas
   arsenal é só um número.
 - **O motor não espera pela cena; a cena é que segura a mesa.** O `Director` recebe os eventos, anima-os por ordem e
   só depois deixa a partida avançar. Trocar a cena não mexe em regra nenhuma.
-- **As personagens são marionetas.** Cada pintura tem pesos de esqueleto (`*-rig.png`) para cabeça, cabelo, tronco e
-  braços, e o rosto é desenhado por cima, em código, com 14 expressões. `scripts/prep-personagens.py` prepara uma nova.
+- **As personagens entram pelo contrato `Actor`**, e a cena não sabe como cada uma está feita. A Zuleika é uma figura
+  em camadas (`stage/figure/`, 39 peças numa malha). A Star e a Nami ainda são uma pintura só com o rosto desenhado por
+  cima (`stage/puppet.ts`), à espera de arte própria.
 - **A mesma semente repete a mesma partida**, o que permite reproduzir qualquer problema.
 
 Para juntar outro jogo a We Need War, implementa `MiniGame` (`src/shell/minigame.ts`) e acrescenta-o à lista em

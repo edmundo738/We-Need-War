@@ -4,6 +4,8 @@ import type { Theme } from './themes.ts';
 const WIDTH = 34;
 const HEIGHT = WIDTH * (768 / 1376);
 const WALL_Z = -10.5;
+/** A pintura continua em espelho para os lados: nos grandes planos a câmara vira-se e via-se onde ela acabava. */
+const SPREAD = 1.7;
 /** Altura do tampo acima do chão da sala. */
 export const FLOOR_Y = -2.6;
 
@@ -19,7 +21,10 @@ export class Room {
   #tintGoal = new THREE.Color(1, 1, 1);
 
   constructor() {
-    this.#wall = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 40, 30), new THREE.MeshBasicMaterial({ fog: false }));
+    const sheet = new THREE.PlaneGeometry(1, 1, 60, 30);
+    const uv = sheet.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 0.5 + (uv.getX(i) - 0.5) * SPREAD);
+    this.#wall = new THREE.Mesh(sheet, new THREE.MeshBasicMaterial({ fog: false }));
     this.#wall.renderOrder = -10;
     this.#floor = new THREE.Mesh(new THREE.PlaneGeometry(70, 44), new THREE.MeshBasicMaterial({ color: 0x120914 }));
     this.#floor.rotation.x = -Math.PI / 2;
@@ -41,6 +46,7 @@ export class Room {
           : new THREE.CanvasTexture(theme.backdrop());
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 4;
+      texture.wrapS = THREE.MirroredRepeatWrapping;
       this.#textures.set(theme.id, texture);
     }
     return texture;
@@ -59,7 +65,8 @@ export class Room {
     for (let i = 0; i < position.count; i++) {
       const down = 1 - uv.getY(i);
       const across = (uv.getX(i) - 0.5) * WIDTH;
-      const bend = (across / (WIDTH / 2)) ** 2;
+      const side = Math.abs(across / (WIDTH / 2));
+      const bend = side < 1 ? side ** 2 : 2 * side - 1;
       if (down <= horizon) {
         position.setXYZ(i, across, FLOOR_Y + (horizon - down) * HEIGHT, WALL_Z + bend * 3.4);
       } else {

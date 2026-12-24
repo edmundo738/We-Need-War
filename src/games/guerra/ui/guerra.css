@@ -812,10 +812,10 @@
 
 .tag-vote {
   position: absolute;
-  right: -12px;
-  top: -15px;
+  left: 50%;
+  top: calc(100% - 5px);
   padding: 1px 9px 2px;
-  rotate: 7deg;
+  rotate: -4deg;
   border-radius: 4px;
   background: #d32446;
   font: 400 20px/1.1 var(--brush);

@@ -69,7 +69,8 @@ const FRAGMENT = /* glsl */ `
       // Contraluz só na silhueta. O sinal diz se a peça está espelhada.
       float rim = abs(vStyle.y);
       if (rim > 0.02) {
-        vec2 d = vec2(uRimDir.x * sign(vStyle.y), -uRimDir.y) * vec2(0.0042, 0.0074);
+        // Nas tranças soltas a linha é mais fina: com a largura das outras pintava-as inteiras.
+        vec2 d = vec2(uRimDir.x * sign(vStyle.y), -uRimDir.y) * vec2(0.0042, 0.0074) * mix(0.34, 1.0, smoothstep(0.43, 0.53, rim));
         float edge = skin.a * (1.0 - texture2D(uMap, vUv + d).a);
         float back = skin.a * (1.0 - texture2D(uMap, vUv - d * 0.8).a);
         color += rim * (uRim * edge * 0.95 + uFill * back * 0.75);

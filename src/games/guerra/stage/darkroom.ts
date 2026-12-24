@@ -10,6 +10,8 @@ export class Darkroom {
   readonly #camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -10, 10);
   readonly #plates = new Map<string, THREE.WebGLRenderTarget>();
   readonly #clear = new THREE.Color();
+  /** Telas que já mostraram alguma coisa. */
+  readonly #seen = new WeakSet<HTMLCanvasElement>();
 
   constructor(renderer: THREE.WebGLRenderer) {
     this.#renderer = renderer;
@@ -46,12 +48,14 @@ export class Darkroom {
     return plate;
   }
 
-  /** Retrato vivo. A leitura é assíncrona: não faz o ecrã esperar. */
+  /** Retrato vivo. A leitura é assíncrona, para não fazer o ecrã esperar; só a primeira espera, senão a moldura nascia vazia. */
   async live(figure: Figure, frame: Frame, canvas: HTMLCanvasElement): Promise<void> {
     const { width, height } = canvas;
     const plate = this.#expose(figure, frame, width, height);
     const raw = new Uint8Array(width * height * 4);
-    await this.#renderer.readRenderTargetPixelsAsync(plate, 0, 0, width, height, raw);
+    if (this.#seen.has(canvas)) await this.#renderer.readRenderTargetPixelsAsync(plate, 0, 0, width, height, raw);
+    else this.#renderer.readRenderTargetPixels(plate, 0, 0, width, height, raw);
+    this.#seen.add(canvas);
     canvas.getContext('2d')?.putImageData(develop(raw, width, height), 0, 0);
   }
 

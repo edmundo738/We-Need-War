@@ -27,7 +27,7 @@ export function Rivals({ stage, sound, history, onFeature, onChallenge, onClose 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
-      const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+      const step = ['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 0;
       if (step) setWho((id) => CHARACTERS[(CHARACTERS.indexOf(id) + step + CHARACTERS.length) % CHARACTERS.length]!);
     };
     window.addEventListener('keydown', key);

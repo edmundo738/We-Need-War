@@ -24,13 +24,27 @@ percebe pelo código.
 
 ## Identidade
 
+- A direcção em vigor está em `docs/arte/DIRECAO.md`: **memória, rivalidade, sobrevivência**. Lê-a antes de mexer em
+  arte. Personalidade antes do corpo; nada de decotes, poses de montra nem câmara a percorrer corpos.
 - Comédia, luxo, anime, luto, ação, pressão, redenção. Nada de casino genérico nem de "papel" em HTML: cada elemento
   tem personalidade e reage à partida. "Precisa de game feel, não apenas de game art."
 - Referências do dono em `docs/arte/referencias/`. O menu deve ficar muito próximo de `menu.webp`.
 - Paleta: preto-ameixa `#17101F`, carmesim `#E52B50`, dourado `#E8B85C`, roxo néon `#8538C8`, marfim `#F4E9DA`.
-- As três são adultas: **Zuleika Zulu Zimbo** (Angola, confiante e sarcástica), **Star White Bloom** (EUA, caótica e
-  extrovertida), **Nami Senji** (Japão, calma e provocadora). Mantém expressões e falas fiéis ao feitio de cada uma.
+- As três são adultas: **Zuleika Zulu Zimbo** (Angola, estratega e sarcástica), **Star White Bloom** (EUA, caótica e
+  extrovertida; o nome verdadeiro é Frank), **Nami Senji** (Japão, calma e provocadora; nunca "Hinami"). Mantém
+  expressões e falas fiéis ao feitio de cada uma.
 - O texto dirigido ao jogador é neutro no género.
+
+## Personagens: onde estamos
+
+- **Zuleika** está refeita em camadas e à espera da validação do dono. Ficha e limites em `docs/arte/zuleika/`.
+- **Star e Nami** ainda são as pinturas antigas. Só se começam depois de a Zuleika estar validada, uma de cada vez, com
+  arte própria. Não se recolore a Zuleika.
+- Para refazer peças: `scripts/rig-zuleika.py --qa pasta` e depois `scripts/qa-zuleika.py pasta`, que sai com erro se
+  alguma tiver de ser repintada. As expressões estão em `cast/acting.ts`.
+- `geometry.ts` corre em cada quadro. O tronco calcula-se uma vez por quadro numa coluna e a linha da boca fica
+  guardada: não voltes a calculá-los por vértice.
+- As mãos trocam de pose com um corte escondido por um piscar de olhos. Uma transição gradual mostra dois braços.
 
 ## Em aberto
 

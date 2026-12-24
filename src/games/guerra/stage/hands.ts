@@ -452,7 +452,9 @@ export class Hands {
     const pile = piles.get(victim)!;
     pile.spread(Math.min(0.07, 1.3 / pile.count));
     pile.raise(0.12);
-    void stage.camera.focus(new THREE.Vector3(pile.spot.x, 0.7, pile.spot.z), 0.27, 0.9);
+    // Em ecrãs largos a câmara sobe o olhar, para a cara de quem paga não ficar cortada.
+    const up = this.#director.character(victim) && !stage.layout.tall ? 2.9 : 0.7;
+    void stage.camera.focus(new THREE.Vector3(pile.spot.x, up, pile.spot.z), 0.27, 0.9);
     this.#director.say(victim, 'youDemand', { chance: 0.8 });
   }
 }

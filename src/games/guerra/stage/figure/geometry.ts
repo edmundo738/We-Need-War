@@ -304,7 +304,7 @@ export class FigureGeometry {
     } else if (piece.startsWith('braid')) {
       nx = x / 230;
       // A de fora faz a silhueta: o contraluz continua nela, só na borda exterior.
-      if (piece === 'braidC') rim = 0.8 * (1 - s) ** 3 * smooth(0, 0.06, t);
+      if (piece === 'braidC') rim = 0.42 * (1 - s) * smooth(0, 0.06, t);
     } else if (part.kind === KIND.eye || part.kind === KIND.inside) nx = ny = 0;
     else {
       nx = u * 0.85;

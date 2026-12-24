@@ -362,7 +362,7 @@ export class Director {
         if (event.playerId === human && !event.accept) this.#audienceSays('youVoteNo');
         const seat = this.pileSpot(event.playerId);
         sound.land(1);
-        void fx.text(event.accept ? 'ACEITO' : 'RECUSO', { at: [seat.x, 0.75, seat.z + (event.playerId === human ? -0.7 : 0.5)], color: event.accept ? '#9dffb8' : CRIMSON, size: 0.62, hold: 0.8 });
+        void fx.text(event.accept ? 'ACEITO' : 'RECUSO', { at: [seat.x, event.playerId === human ? 0.75 : 1.3, seat.z + (event.playerId === human ? -0.7 : 0.4)], color: event.accept ? '#9dffb8' : CRIMSON, size: 0.62, hold: 0.8 });
         this.#act(event.playerId, event.accept ? 'nod' : 'slam');
         return timeline.wait(event.playerId === human ? 0.4 : 0.95);
       }
@@ -1131,8 +1131,10 @@ export class Director {
     else {
       // De frente para quem ganhou, com a cara no terço de cima. A classificação ocupa o outro lado.
       const { yaw, scale } = this.stage.layout.cast[this.character(id)!];
-      const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
-      void camera.visit(beside(sin * 5.7, 0, cos * 5.7), beside(cos * 1.35 * scale, -0.28 * scale, -sin * 1.35 * scale), 37, seconds);
+      // A câmara abre para a esquerda, senão a classificação tapava a cara de quem está ao lado. Ao lado da Star não há ninguém.
+      const angle = yaw + (this.character(id) === 'star' ? 0.2 : -0.42);
+      const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+      void camera.visit(beside(sin * 5.8, 0, cos * 5.8), beside(cos * 1.5 * scale, -0.28 * scale, -sin * 1.5 * scale), 37, seconds);
     }
   }
 
