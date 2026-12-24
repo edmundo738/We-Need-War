@@ -18,6 +18,14 @@ Tóquio neon, casino luxuoso, mansão anime e cidade urbana. Em **Rivais** conhe
 - **Tributo:** puxa do topo ou do fundo da pilha de quem perdeu a guerra, ou usa os botões.
 - **Teclado:** setas e espaço. Em Configurações há "Um toque basta", para quem não quer ou não pode arrastar.
 
+## Jogar online
+
+O jogo publica-se sozinho no GitHub Pages a cada envio: **[jogar a GUERRA!](https://edmundo738.github.io/We-Need-War/)**.
+
+Se esse link ainda não abrir, falta ligar o Pages uma vez: em
+[Definições → Pages](https://github.com/edmundo738/We-Need-War/settings/pages) escolhe **Source: GitHub Actions**.
+A partir daí, o fluxo `.github/workflows/pages.yml` compila e publica em cada envio, sem mais nenhum passo.
+
 ## Correr
 
 ```bash
