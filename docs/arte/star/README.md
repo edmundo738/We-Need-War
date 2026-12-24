@@ -116,7 +116,7 @@ O que parte estas peças, e o que ficou aprendido a fazer:
 - As peças ficam onde a folha as pintou, por isso `enter` é `[0, 0]`: rodar a pose em volta do cotovelo do mestre
   arrancava a palma do braço. A pose do queixo guarda só o `hold`, que leva a mão com a cabeça.
 
-`python3 /tmp/pose.py 1` (ou `0`, ou `2`) compõe o atlas como o motor o desenha, peça a peça, e é assim que se vê
+`python3 scripts/pose-star.py 1 /tmp/pose-1.png` (ou `0`, ou `2`) compõe o atlas como o motor o desenha, peça a peça, e é assim que se vê
 uma pose sem abrir o jogo.
 
 ## Limites, ditos antes de os perguntarem
