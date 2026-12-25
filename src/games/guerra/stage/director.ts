@@ -300,7 +300,7 @@ export class Director {
         this.watch(new THREE.Vector3(0, 0, 0.3), 9);
         this.#lookAtPlayer(event.playerId, 1.1);
         if (event.playerId === human) sound.tick();
-        else if (!event.again) this.say(event.playerId, 'myTurn', { chance: 0.22 });
+        else if (!event.again) this.say(event.playerId, 'myTurn', { chance: 0.42 });
         return timeline.wait(0.12);
       }
 
@@ -556,13 +556,13 @@ export class Director {
     }
     if (id === this.session.human) {
       this.#audienceSays('yourPair', this.#streak > 1 ? 0.7 : 0.4);
-      this.#reply('otherPair', 0.3, id);
+      this.#reply('otherPair', 0.5, id);
     } else if (this.#streak >= 2) {
       this.say(id, 'myStreak', { chance: 0.7 });
-      this.#reply(this.#streak >= 3 ? 'yourPair' : 'otherPair', 0.45, id);
+      this.#reply(this.#streak >= 3 ? 'yourPair' : 'otherPair', 0.6, id);
     } else if (Math.random() < 0.45) {
       this.say(id, 'myPair');
-      this.#reply('otherPair', 0.35, id);
+      this.#reply('otherPair', 0.5, id);
     } else {
       this.#audienceSays('otherPair', 0.35, id);
     }
@@ -591,10 +591,10 @@ export class Director {
     this.#act(id, 'shake');
     if (id === this.session.human) {
       this.#audienceSays('yourMiss', 0.75);
-      this.#reply('otherMiss', 0.35, id);
+      this.#reply('otherMiss', 0.55, id);
     } else if (Math.random() < 0.5) {
       this.say(id, 'myMiss');
-      this.#reply('otherMiss', 0.4, id);
+      this.#reply('otherMiss', 0.55, id);
     } else {
       this.#audienceSays('otherMiss', 0.6, id);
     }
@@ -1450,9 +1450,9 @@ export class Director {
       if (this.#quiet > this.#beatAt) {
         this.#quiet = 0;
         const waiting = this.#waitingForHuman();
-        this.#beatAt = waiting ? 6.5 + Math.random() * 4.5 : 12 + Math.random() * 8;
+        this.#beatAt = waiting ? 4.6 + Math.random() * 3.2 : 7.5 + Math.random() * 5.5;
         if (waiting) this.#fidget();
-        else if (Math.random() < 0.55) void this.#chat();
+        else if (Math.random() < 0.65) void this.#chat();
         else this.#smallTalk();
       }
     }

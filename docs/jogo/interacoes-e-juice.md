@@ -22,3 +22,17 @@ Mais perto e mais baixa, com o alvo na mesa em vez do fundo: a mesa e as cartas 
 
 Prova: `docs/arte/capturas/camera-antes.jpg`, `camera-depois-pares.jpg`, `camera-depois-ronda.jpg`.
 Verificado: `tsc` 0 erros, build ok, 182 testes a passar.
+
+## Segunda camada de guião (esta volta)
+
+- **+276 falas** novas de reacção em `EXTRA` (insultos, respostas, provocações), somadas ao guião de base por
+  `merge()`: cada estímulo do jogo tem agora entre 5 e 8 falas diferentes por personagem em vez de 2 ou 3.
+- **+22 conversas** novas entre elas: `BANTER` passou de 9 para **31 conversas** (86 réplicas), com trocas a duas e
+  três vozes, insultos e piadas que continuam de uma fala para a outra.
+- **Ritmo**: a mesa fala a cada **4,6–7,8 s** quando espera por ti (era 6,5–11 s) e a cada **7,5–13 s** com o jogo a
+  correr (era 12–20 s). A fala de abertura de turno das personagens subiu de 22 % para 42 %.
+- **Respostas**: a segunda personagem responde em **50–60 %** dos pares e das falhas (era 30–45 %).
+
+Medido num jogo automático de 30 s: 7 falas distintas, incluindo uma troca a três —
+«Se isto acabar em guerra, eu grito.» / «Grita. Eu ouço bem.» / «Todos ouvimos.»
+Captura: `docs/arte/capturas/conversas-entre-elas.jpg`.
