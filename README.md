@@ -27,5 +27,5 @@ python3 -m venv .venv
 .venv/bin/python -m anatomia_engine build --preset female_average --arms out --out build/female_average_tpose
 ```
 
-Documentação: `docs/ARCHITECTURE.md`, `docs/AUDIT.md`, `report.md`.
+Documentação: `docs/ARCHITECTURE.md`, `docs/AUDIT.md`, `docs/KNOWN_LIMITATIONS.md`, `report.md`.
 Testes: `.venv/bin/python -m pytest tests/ -q`
