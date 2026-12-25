@@ -193,7 +193,7 @@ export const NAMI_MANNER: Manner = {
  * rir tanto que não consegue.
  */
 export const STAR = {
-  neutra: act({ lidL: 1.08, lidR: 1.08, browL: 1.2, browR: 1.4, arch: 0.2, cornerL: 1.8, cornerR: 2.6 }),
+  neutra: act({ lidL: 0.96, lidR: 0.96, browL: 0.8, browR: 1.2, arch: 0.2, cornerL: 2.0, cornerR: 3.4 }),
   confiante: act({ lidL: 0.96, lidR: 0.96, browL: 3.4, browR: 4.6, arch: 0.5, cornerL: 5, cornerR: 7, wide: 0.3, pitch: 0.5, roll: -0.05, shrug: -5, forward: 0.3, breath: 1.4 }),
   sorrisoDiscreto: act({ lidL: 0.9, lidR: 0.86, squint: 0.3, browR: 3.6, arch: 0.35, cornerR: 7, cornerL: 3.5, open: 0.1, wide: 0.3, yaw: -0.14, roll: 0.06, forward: 0.3 }),
   sorrisoIronico: act({ lidL: 0.7, lidR: 0.92, squint: 0.25, browL: -1.6, browR: 8, tiltL: 0.4, arch: 0.55, cornerR: 9, cornerL: 0.5, open: 0.16, wide: 0.35, yaw: 0.16, pitch: 0.2, roll: -0.08, lean: 5 }),

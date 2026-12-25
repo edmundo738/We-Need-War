@@ -1352,6 +1352,13 @@
   text-align: right;
 }
 
+.voice-tests {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 6px 98px;
+}
+
 .toggle {
   display: flex;
   gap: 13px;

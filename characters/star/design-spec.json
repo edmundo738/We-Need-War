@@ -1,0 +1,81 @@
+{
+  "name": "Star",
+  "real_name": "Frank",
+  "game": "GUERRA!",
+  "status": "PROPOSTO — aguarda aprovação do autor antes do split",
+  "master": {
+    "file": "master.png",
+    "canvas": [896, 1200],
+    "aspect": "3:4 retrato",
+    "background": "verde puro (medido: BGR 30,245,20)",
+    "figure_bbox": [54, 18, 848, 1197],
+    "figure_height_px": 1181,
+    "figure_fill_percent": 29.9,
+    "measurado_em": "2026-12-23, por código (green mask + alpha)"
+  },
+  "proportions": {
+    "note": "Valores medidos no master.png com máscara de verde; onde não foi possível medir fica escrito 'a medir' em vez de um número inventado.",
+    "head_top_px": 18,
+    "cap_top_px": 18,
+    "chin_px": 200,
+    "shoulder_line_px": 300,
+    "waist_px": 470,
+    "hip_px": 520,
+    "hands_y_px": [420, 520],
+    "widest_px": {"y": 901, "width": 799},
+    "arms_span_px": [54, 848],
+    "head_share_of_height": 0.154
+  },
+  "silhouette": {
+    "pose": "A-pose frontal simétrica, braços afastados do tronco, mãos abertas com as palmas para baixo, pernas ligeiramente afastadas",
+    "read": "cabelo volumoso largo; casaco oversized; calças cargo muito largas que alargam a anca e o joelho; ténis altos com sola grossa",
+    "gap_between_arm_and_body": "existe em todo o comprimento, do sovaco às pontas dos dedos (verificado na imagem)"
+  },
+  "face": {
+    "eyes": "azuis, íris de dois tons com brilho, riscas de pestana grossas e separadas",
+    "brows": "finas, arqueadas, castanho-claro",
+    "mouth": "fechada, canto direito levantado (sorriso de confiança)",
+    "nose": "pequena, sombreada à direita",
+    "choker": "fita preta com estrela de prata ao centro",
+    "earrings": "argolas douradas finas"
+  },
+  "palette": {
+    "preto_casaco_calcas": "dominante (~64% dos píxeis da figura)",
+    "vermelho": "~19% (forro do casaco, risca do ombro, fitas, sola e atacadores)",
+    "branco": "~4% (top e ténis)",
+    "loiro": "~14%",
+    "pele": "clara, subtom quente",
+    "prateado": "correntes, fivela, estrelas das calças",
+    "dourado": "argolas"
+  },
+  "costume": {
+    "cap": "boné preto virado para trás, aba vermelho-escura, estrela vermelha na frente",
+    "jacket": "varsity oversized preta com forro vermelho, risca vermelha no ombro, aberta",
+    "tank": "top branco curto com uma estrela preta grande ao centro",
+    "gloves": "luvas sem dedos pretas nas duas mãos",
+    "pants": "calças cargo pretas largas, bolsos laterais grandes, correias e fitas vermelhas, fivela prateada",
+    "chain": "corrente prateada do lado direito da anca",
+    "shoes": "ténis altos brancos, pretos e vermelhos com estrela na língua"
+  },
+  "invariants": [
+    "cabelo loiro comprido, ondulado e volumoso, com risca ao meio e franja",
+    "olhos azuis",
+    "boné preto e vermelho com estrela",
+    "brincos circulares dourados",
+    "gargantilha preta com estrela",
+    "top branco com estrela preta",
+    "casaco preto e vermelho aberto",
+    "luvas sem dedos",
+    "calças cargo pretas com correntes, bolsos e fitas vermelhas",
+    "ténis brancos, pretos e vermelhos"
+  ],
+  "known_defects": [
+    {
+      "id": "hands",
+      "state": "PENDENTE",
+      "what": "os dedos das duas mãos saem fundidos e com pontas afiadas; três tentativas de correcção no master não pegaram",
+      "plan": "folha de mão dedicada em close-up, cortada como peça própria, com a transformação registada no manifest.json (regra 6 da skill)"
+    }
+  ],
+  "blocked": ["caminhada: o motor e a arte não a representam (declarado, não fingido)"]
+}

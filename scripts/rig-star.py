@@ -37,10 +37,16 @@ def level(image):
 
 
 def solid(image):
-    """Recorte do verde só com a personagem: riscos soltos no ar não fazem parte dela."""
+    """Recorte do verde só com a personagem: riscos soltos no ar não fazem parte dela.
+
+    As mãos ficam em cima da mesa, separadas do corpo pelo vão da toalha: são pedaços à parte, e grandes. Só se
+    deitam fora os riscos pequenos."""
     out = key(image)
-    _, label, stats, _ = cv2.connectedComponentsWithStats((out[..., 3] > 60).astype(np.uint8))
-    out[..., 3] *= cv2.dilate((label == 1 + np.argmax(stats[1:, 4])).astype(np.uint8), np.ones((3, 3)), iterations=2)
+    n, label, stats, _ = cv2.connectedComponentsWithStats((out[..., 3] > 60).astype(np.uint8))
+    big = stats[1:, 4].max() if n > 1 else 0
+    keep = [i for i in range(1, n) if stats[i, 4] > max(1200, big * 0.02)]
+    part = np.isin(label, keep).astype(np.uint8)
+    out[..., 3] *= cv2.dilate(part, np.ones((3, 3)), iterations=2)
     return out
 
 
@@ -180,28 +186,25 @@ def unfeatured(image):
 
 body = unfeatured(master)
 kBody = solid(body)
-chin, palm = load('pose-queixo'), load('pose-mao-aberta')
-palm = cv2.flip(palm, 1)   # na folha da palma a mão levantada está do lado esquerdo; o motor quer a direita
-kChin, kPalm = solid(chin), solid(palm)
 
 LINING = np.array([34, 20, 62], np.float32)
 
 # ---------- Olhos ----------
 # Medidos no mestre: a íris esquerda em (458, 278), o direito é o espelho.
-UPPER = [(430, 271), (436, 266), (446, 262), (458, 260), (470, 261), (482, 264), (490, 268), (494, 271)]
-LOWER = [(430, 271), (436, 275), (446, 279), (458, 281), (470, 281), (482, 278), (490, 274), (494, 271)]
-IRIS, IRIS_R = (456.4, 269.5), 12.2
-BROW = [(430, 258), (448, 248), (468, 244), (490, 247), (508, 254), (518, 262)]
-CREASE = [(418, 268), (432, 258), (450, 252), (470, 254), (488, 261), (502, 270)]
+UPPER = [(421, 231), (430, 229), (440, 227), (452, 226), (464, 227), (474, 229), (484, 233), (492, 239)]
+LOWER = [(421, 231), (430, 236), (440, 241), (452, 245), (464, 248), (474, 249), (484, 247), (492, 239)]
+IRIS, IRIS_R = (471.0, 241.0), 16.0
+BROW = [(436, 202), (448, 195), (462, 191), (478, 191), (494, 195), (510, 200)]
+CREASE = [(425, 216), (438, 210), (452, 207), (466, 208), (480, 212), (492, 218)]
 BLUE, DEEP, GLOW = (np.array(c, np.float32) for c in ([196, 122, 40], [120, 66, 18], [230, 176, 86]))
 
 # ---------- Cabeça ----------
 # O queixo, medido no mestre: abaixo desta linha começa o pescoço.
-JAW = [(378, 392), (388, 412), (402, 428), (420, 440), (444, 448), (472, 452), (512, 453), (552, 452),
-       (580, 448), (604, 440), (622, 428), (636, 412), (646, 392)]
+JAW = [(428, 288), (440, 308), (456, 323), (474, 332), (492, 337), (508, 339), (524, 337), (542, 332),
+       (560, 323), (576, 308), (588, 288)]
 jaw = drawn['jaw'] = trace(JAW, reach=4, out=-1.8)
-skull = [(646, 392), (668, 372), (668, 150), (356, 150), (356, 372), (378, 392)]
-MOUTH = [(478, 357), (492, 354), (512, 353), (532, 354), (556, 357)]
+skull = [(588, 288), (600, 268), (600, 140), (416, 140), (416, 268), (428, 288)]
+MOUTH = [(482, 305), (492, 301), (508, 300), (524, 301), (543, 305)]
 line, _ = spline(MOUTH, 200)
 
 # A cara é a do mestre, com o sombreado, as sardas, as pestanas e o nariz dele. Não se reconstrói o olho: as
@@ -210,7 +213,7 @@ line, _ = spline(MOUTH, 200)
 # o motor move-as e a pintada ficava para trás a fazer uma segunda.
 iris_hole = np.zeros((S, S), np.uint8)
 for right in (False, True):
-    cv2.circle(iris_hole, (int(2 * AXIS - IRIS[0]) if right else int(IRIS[0]), int(IRIS[1]) - 1), 15, 1, -1)
+    cv2.circle(iris_hole, (int(2 * AXIS - IRIS[0]) if right else int(IRIS[0]), int(IRIS[1]) - 1), 19, 1, -1)
 
 def clone(face, mask, dy=0, dx=0):
     """Enche uma zona com pele copiada de outro sítio da mesma pintura, em vez de inventar cor.
@@ -234,25 +237,25 @@ for right in (False, True):
 browMask = brows.copy()
 # A sobrancelha sai com pele lisa da própria cara (a média da testa e da maçã), e não copiada de mais acima:
 # ali está a sombra da pala do boné, e trazia-se uma faixa fria para cima dos olhos.
-tone = np.median(master[290:312, 448:492].reshape(-1, 3), axis=0)
+tone = np.median(master[184:200, 490:522].reshape(-1, 3), axis=0)
 m = cv2.GaussianBlur(brows, (0, 0), 3.0)[..., None]
 face[..., :3] = face[..., :3] * (1 - m) + tone * m
 # A boca pintada sai toda (a pintada vai de x421 a x600): os lábios do motor, mais largos, põem-se no lugar dela.
-face = clone(face, poly([(474, 358), (484, 347), (512, 342), (540, 347), (560, 358), (557, 372), (534, 385),
-                         (512, 389), (490, 385), (477, 372)], 3.0), dy=34)
+face = clone(face, poly([(474, 309), (484, 297), (500, 292), (516, 292), (534, 296), (551, 308), (547, 323),
+                         (528, 332), (508, 334), (488, 331), (477, 321)], 3.0), dy=30)
 face = clone(face, np.clip(iris_hole.astype(np.float32), 0, 1), dy=-9)
 layers['face'] = cut(face, poly(np.vstack([jaw, skull]), 0.7))
 
 # ---------- Corpo ----------
 torso = kBody.copy()
 # O queixo do mestre está pintado no pescoço, com a linha: levantada a cabeça, viam-se dois queixos.
-throat = [(462, 430), (562, 430), (572, 450), (512, 476), (452, 450)]
-chinned = cv2.GaussianBlur(cv2.dilate(poly(np.vstack([jaw, [(646, 372), (378, 372)]]), 0), np.ones((9, 9))), (0, 0), 0.8)
-neck = poly(throat, 0.8) * np.maximum(1 - step(432, 440, Y), chinned)
+throat = [(468, 338), (548, 338), (558, 360), (508, 382), (458, 360)]
+chinned = cv2.GaussianBlur(cv2.dilate(poly(np.vstack([jaw, [(588, 272), (428, 272)]]), 0), np.ones((9, 9))), (0, 0), 0.8)
+neck = poly(throat, 0.8) * np.maximum(1 - step(336, 346, Y), chinned)
 # A cor do pescoço é a pele do próprio pescoço pintado (y470 é a gargantilha, preta: daí saía um pescoço de sombra).
-shade = np.median(master[432:452, 478:546].reshape(-1, 3), axis=0) * 0.93
+shade = np.median(master[348:364, 484:532].reshape(-1, 3), axis=0) * 0.93
 # Só a cabeça sai do corpo: os ombros dela são mais altos do que o queixo, e uma linha direita cortava-os.
-torso[..., 3] *= 1 - poly(np.vstack([jaw, [(668, 150), (356, 150)]]), 0.4)
+torso[..., 3] *= 1 - poly(np.vstack([jaw, [(608, 140), (410, 140)]]), 0.4)
 torso = np.dstack([torso[..., :3] * (1 - neck[..., None]) + shade * neck[..., None],
                    np.maximum(torso[..., 3], 255 * neck)])
 layers['body'] = torso
@@ -264,15 +267,15 @@ b, g, r = master[..., 0], master[..., 1], master[..., 2]
 blonde = ((r > 165) & (g - b > 55)).astype(np.float32)
 navy = ((b > 40) & (b - r > 20) & (b > g - 6) & (r < 150)).astype(np.float32)
 solidart = (kMaster[..., 3] > 40).astype(np.float32)
-head_zone = 1 - poly([(360, 150), (664, 150), (676, 420), (620, 470), (404, 470), (348, 420)], 0.5)
-curtainMask = np.clip(cv2.morphologyEx(np.clip(blob(blonde, (330, 420), 6) + blob(blonde, (700, 420), 6), 0, 1),
+head_zone = 1 - poly([(404, 140), (616, 140), (626, 300), (600, 372), (420, 372), (394, 300)], 0.5)
+curtainMask = np.clip(cv2.morphologyEx(np.clip(blob(blonde, (320, 320), 6) + blob(blonde, (700, 320), 6), 0, 1),
                                        cv2.MORPH_CLOSE, np.ones((13, 13))), 0, 1)
 curtainMask *= solidart * head_zone
 curtain = cut(kMaster, curtainMask)
 curtain[..., 3] = np.maximum(curtain[..., 3], 200 * curtainMask * (Y > 200))
 layers['curtain'] = curtain
 
-for side, seed, box in (('L', (352, 560), (300, 260, 470, 860)), ('R', (664, 560), (556, 260, 740, 880))):
+for side, seed, box in (('L', (330, 430), (250, 200, 452, 790)), ('R', (686, 430), (556, 200, 780, 790))):
     x0, y0, x1, y1 = box
     lockMask = np.clip(cv2.morphologyEx(blob(blonde, seed, 6), cv2.MORPH_CLOSE, np.ones((11, 11))), 0, 1)
     lockMask *= solidart
@@ -354,14 +357,14 @@ def spark(x, y):
 
 # O branco do olho é a própria pintura: o motor estica esta janela sobre a abertura das pálpebras, e por isso o
 # olho fica com as pestanas e o formato que a Star tem pintados. A íris do motor fica por cima dela.
-EYE_WIN = (430, 256, 494, 284)
+EYE_WIN = (413, 206, 500, 258)
 x0, y0, x1, y1 = EYE_WIN
 swatch = kMaster[y0:y1, x0:x1].copy()
 swatch[..., 3] = 255
 loose['iris'], loose['white'], loose['spark'] = disc(112, iris), (swatch if not os.environ.get('BRANCO') else white((250,246,244), 14)), disc(112, spark)
 
 # ---------- Boca ----------
-loose['lipT'], loose['lipB'] = (lip(kMaster, line, 474, 560, up, down, (150, 186)) for up, down in ((11, 1.4), (0.6, 21)))
+loose['lipT'], loose['lipB'] = (lip(kMaster, line, 476, 550, up, down, (150, 186)) for up, down in ((13, 1.6), (0.8, 24)))
 # As pontas da tira caem no canto da boca, onde a pintura já é sombra: sem esbater, ficavam duas cunhas escuras
 # de cada lado da boca. A tira esbate-se nos últimos 10 px de cada ponta.
 for name in ('lipT', 'lipB'):
@@ -373,9 +376,9 @@ loose['cave'], loose['clench'] = disc(128, inside(False)), disc(128, inside(True
 
 # ---------- Boné ----------
 # A linha por onde o boné acaba: baixo nos lados, à altura da fita ao meio.
-HEM = [(330, 336), (348, 300), (368, 250), (390, 220), (420, 208), (456, 202), (512, 200), (568, 202), (604, 208),
-       (634, 220), (654, 250), (676, 300), (694, 336)]
-above = poly([*HEM, (760, 0), (264, 0)], 0.7)
+HEM = [(378, 262), (398, 216), (418, 186), (440, 172), (470, 163), (508, 160), (546, 163), (576, 172),
+       (598, 186), (618, 216), (638, 262)]
+above = poly([*HEM, (720, 0), (300, 0)], 0.7)
 # O boné inclui a testa que tem por baixo; essa parte não pode voltar a pintar a sobrancelha que se apagou da cara,
 # senão ficavam duas — a da cara a mexer-se e a do boné fixa.
 capMask = np.clip(cv2.morphologyEx(above * solidart, cv2.MORPH_CLOSE, np.ones((9, 9))), 0, 1)
@@ -389,11 +392,11 @@ cap[..., :3] = cap[..., :3] + backing * (1 - cap[..., 3:] / 255) * under[..., No
 layers['cap'] = cap
 
 # ---------- Gargantilha e pendente ----------
-CHOKER = [(402, 436), (456, 428), (512, 426), (568, 428), (622, 436), (630, 476), (566, 488), (512, 492), (458, 488),
-          (394, 476)]
+CHOKER = [(452, 368), (482, 362), (508, 360), (534, 362), (564, 368), (568, 392), (534, 398), (508, 400),
+          (482, 398), (448, 392)]
 layers['choker'] = cut(kMaster, poly(CHOKER, 0.7))
-STAR = [(512, 482), (524, 506), (550, 508), (530, 524), (538, 550), (512, 536), (486, 550), (494, 524), (474, 508),
-        (500, 506)]
+STAR = [(508, 390), (514, 402), (527, 403), (517, 412), (521, 425), (508, 417), (495, 425), (499, 412), (489, 403),
+        (502, 402)]
 layers['pendant'] = cut(kMaster, poly(STAR, 0.6))
 
 # ---------- Braços ----------
@@ -437,43 +440,97 @@ def arm_of(image, seeds, pens=(), close=71):
     return [tuple(p) for p in rim_of(m)[::3]], m
 
 
-handL, patchL = hand_of(master, (350, 960))
-handR, patchR = hand_of(master, (670, 960))
-hand1, patch1 = arm_of(chin, [(560, 470), (660, 700), (780, 650)], pens=[(660, 490, 760, 596)])
-hand2, patch2 = hand_of(palm, (870, 470))
-drawn.update(handL=handL, handR=handR, hand1=hand1, hand2=hand2)
+handL, patchL = hand_of(master, (175, 880))
+handR, patchR = hand_of(master, (855, 880))
 
-SEAM = [(700, 300), (700, 620), (706, 800), (712, 1040)]
+# ---------- Folhas dos braços ----------
+# Cada pose tem a sua folha com UM braço só: nunca mais três braços. A folha vem desenhada maior do que o braço do
+# molde e onde calha, por isso primeiro leva-se para o ombro e o punho que o corpo pede, e só depois se corta.
+
+SHOULDER_R = (712, 552)
+
+
+def arm_sheet(name, elbow_at, wrist_at, shoulder=SHOULDER_R):
+    """Uma folha de braço alinhada com o corpo: ombro na ponta da manga, punho no centro da pulseira listrada.
+
+    Devolve a folha já levada para o sítio, as máscaras (braço, pele, listras) e onde ficou o ombro, o punho e o
+    cotovelo, para o motor saber por onde é que este braço dobra.
+    """
+    k = key(load(name))
+    a = k[..., 3] > 60
+    bb, gg, rr = k[..., 0], k[..., 1], k[..., 2]
+    skin = ((rr > 165) & (rr - bb > 50) & (gg > 120) & (rr > gg) & a).astype(np.uint8)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(skin)
+    h = 1 + int(np.argmax(st[1:, 4]))
+    hx, hy = st[h, 0] + st[h, 2] / 2.0, st[h, 1] + st[h, 3] / 2.0
+    white = ((rr > 190) & (gg > 190) & (bb > 185) & a).astype(np.uint8)
+    m, labw, stw, _ = cv2.connectedComponentsWithStats(white)
+    near = min(range(1, m), key=lambda j: (stw[j, 0] + stw[j, 2] / 2 - hx) ** 2 + (stw[j, 1] + stw[j, 3] / 2 - hy) ** 2)
+    wx, wy = stw[near, 0] + stw[near, 2] / 2.0, stw[near, 1] + stw[near, 3] / 2.0
+    ys, xs = np.nonzero(a)
+    far = int(np.argmax((xs - wx) ** 2 + (ys - wy) ** 2))
+    # O cotovelo desta folha: o ponto do braço mais longe da linha ombro-punho.
+    ox, oy = float(xs[far]), float(ys[far])
+    ux, uy = wx - ox, wy - oy
+    span = max(1.0, ux * ux + uy * uy)
+    off = np.abs((xs - ox) * uy - (ys - oy) * ux) / np.sqrt(span)
+    bend = int(np.argmax(off))
+    # Três pontos: ombro, cotovelo e punho. Só com dois o braço encolhia — a corda ombro-punho é mais curta do que o
+    # braço dobrado, e a manga saía fina como um lápis.
+    src = np.float32([[ox, oy], [xs[bend], ys[bend]], [wx, wy]])
+    put, _ = cv2.estimateAffinePartial2D(src, np.float32([shoulder, elbow_at, wrist_at]), method=cv2.LMEDS)
+    warp = lambda img: cv2.warpAffine(img, put, (S, S), flags=cv2.INTER_AREA, borderValue=0)
+    box, alpha, peel, stripe = warp(k), warp(a.astype(np.float32)), warp(skin.astype(np.float32)), warp(white.astype(np.float32))
+    return box, alpha, peel, stripe, (int(hx), int(hy))
+
+
+def arm_parts(box, alpha, peel, stripe, n):
+    """As três peças de um braço: manga (a peça toda, menos a mão), punho listrado e mão.
+
+    A manga leva o punho dentro dela, e a mão fica por cima do punho: as peças cruzam-se nas juntas e não há vão."""
+    hand = np.clip(cv2.dilate((peel > 0.3).astype(np.uint8), np.ones((5, 5))).astype(np.float32), 0, 1) * alpha
+    cuff = np.clip(cv2.dilate((stripe > 0.3).astype(np.uint8), np.ones((19, 19))).astype(np.float32), 0, 1) * alpha
+    hand = np.clip(hand + cuff * 0.0, 0, 1)
+    sleeve = np.clip(alpha - cv2.erode(hand, np.ones((7, 7))).astype(np.float32), 0, 1)
+    for tag, mask in (('jack', sleeve), ('cuff', cuff), ('fore', hand)):
+        layers[f'{tag}R{n}'] = np.dstack([box[..., :3], np.clip(mask, 0, 1) * 255])
+
+
+# O cotovelo fica na mesa nas duas poses; o punho sobe até à cara (queixo) ou até à altura do ombro (onda).
+ELBOW_R = (768, 700)
+box1, a1, p1, w1, fist1 = arm_sheet('braco-queixo', ELBOW_R, (596, 392))
+arm_parts(box1, a1, p1, w1, 1)
+box2, a2, p2, w2, fist2 = arm_sheet('braco-onda', ELBOW_R, (812, 392))
+arm_parts(box2, a2, p2, w2, 2)
+drawn.update(handL=handL, handR=handR)
+
+SEAM = [(648, 300), (648, 620), (654, 800), (660, 1040)]
 outer = lambda seam: poly([*seam, (1040, 1040), (1040, 300)], 0.7)
 left = outer(SEAM)[:, ::-1].copy()
 left = cv2.warpAffine(left, np.float32([[1, 0, 2 * AXIS - (S - 1)], [0, 1, 0]]), (S, S), borderValue=0)
 
-OPEN_L = [(196, 828), (232, 812), (272, 806), (312, 812), (340, 828), (336, 856), (300, 846), (262, 844), (222, 850)]
-LIP_L = [(196, 828), (232, 812), (272, 806), (312, 812), (340, 828), (338, 852), (302, 840), (262, 838), (220, 844)]
-OPEN_R = [(688, 848), (720, 832), (760, 826), (800, 832), (832, 848), (828, 876), (792, 866), (754, 864), (714, 870)]
-LIP_R = [(688, 848), (720, 832), (760, 826), (800, 832), (832, 848), (830, 872), (794, 860), (754, 858), (712, 864)]
+OPEN_L = [(188, 762), (216, 750), (250, 746), (282, 754), (288, 792), (256, 804), (218, 802), (192, 796)]
+LIP_L = [(188, 762), (216, 750), (250, 746), (282, 754), (290, 796), (254, 808), (216, 806), (190, 798)]
+OPEN_R = [(782, 754), (814, 744), (846, 742), (880, 750), (886, 790), (850, 802), (812, 800), (786, 792)]
+LIP_R = [(782, 754), (814, 744), (846, 742), (880, 750), (888, 794), (848, 806), (810, 804), (784, 794)]
 # As bocas das mangas levantadas, lidas nas folhas das poses: no queixo, o punho listrado está em (500..596, 462..522);
 # na palma aberta, em (636..716, 406..458). Antes eram números inventados, e o punho saía na cintura.
-OPEN_1 = [(736, 702), (800, 690), (856, 708), (862, 750), (804, 772), (744, 748)]
-LIP_1 = [(736, 702), (800, 690), (856, 708), (864, 754), (802, 778), (740, 752)]
-OPEN_2 = [(818, 550), (880, 540), (936, 558), (944, 600), (886, 618), (824, 598)]
-LIP_2 = [(818, 550), (880, 540), (936, 558), (946, 604), (884, 622), (820, 600)]
+OPEN_1 = [(706, 700), (800, 682), (890, 706), (896, 760), (800, 786), (712, 752)]
+LIP_1 = [(706, 700), (800, 682), (890, 706), (898, 764), (798, 792), (708, 756)]
+OPEN_2 = [(800, 458), (860, 448), (925, 462), (930, 505), (862, 524), (806, 502)]
+LIP_2 = [(800, 458), (860, 448), (925, 462), (932, 508), (860, 528), (804, 504)]
 
-sleeveL = np.clip(blob(navy, (250, 700), 4) + poly(LIP_L, 0.7), 0, 1)
-sleeveR = np.clip(blob(navy, (770, 700), 4) + poly(LIP_R, 0.7), 0, 1)
+sleeveL = np.clip(blob(navy, (250, 640), 4) + poly(LIP_L, 0.7), 0, 1)
+sleeveR = np.clip(blob(navy, (790, 640), 4) + poly(LIP_R, 0.7), 0, 1)
 layers['jackL'], layers['foreL'], layers['cuffL'] = limb(kMaster, sleeveL * left, handL, OPEN_L, LIP_L, 15)
+if os.environ.get('VER'):
+    for nm in ('jackL', 'foreL', 'cuffL'):
+        a = np.where(layers[nm][..., 3] > 6)
+        print('VER', nm, 'alpha', (a[1].min(), a[0].min(), a[1].max(), a[0].max()) if len(a[0]) else None)
+    print('VER arm area', poly(handL, 0.6).sum(), 'sleeveL', sleeveL.sum(), 'left', left.sum())
 layers['jackR0'], layers['foreR0'], layers['cuffR0'] = limb(kMaster, sleeveR, handR, OPEN_R, LIP_R, 15)
 
-# Pose 1: a mão no queixo. Pose 2: a palma aberta.
-sleeve1 = np.clip(blob(navy_of(chin), (860, 800), 4) + blob(navy_of(chin), (820, 640), 4), 0, 1)
-hand1_mask = poly(hand1, 0.6)
-# A manga por baixo do braço: a folha pinta o braço por cima dela, e no vão da boca da manga é o braço que se vê.
-under1 = cut(kChin, np.clip(cv2.dilate(poly(hand1, 0.6), np.ones((41, 41))), 0, 1))
-layers['jackR1'], layers['foreR1'], layers['cuffR1'] = limb(kChin, sleeve1, hand1, OPEN_1, LIP_1, 3, under1)
-
-sleeve2 = np.clip(blob(navy_of(palm), (900, 800), 4), 0, 1)
-under2 = cut(kPalm, np.clip(cv2.dilate(poly(hand2, 0.6), np.ones((41, 41))), 0, 1))
-layers['jackR2'], layers['foreR2'], layers['cuffR2'] = limb(kPalm, sleeve2, hand2, OPEN_2, LIP_2, 3, under2)
+# As poses 1 e 2 já vêm cortadas das folhas: ver `arm_parts` acima.
 
 # O corpo do mestre já traz pintadas as mãos e as mangas da pose 0. Nas outras poses quem as põe são as peças do
 # braço: se ficassem no corpo, viam-se três mãos e uma manga a mais. O ombro fica, porque as três poses o pintam
@@ -501,7 +558,7 @@ pack('star', layers, loose, {
     'parts': [
         part('curtain', 'curtain', 'curtain', 12, 16), part('body', 'body', 'body', 14, 20),
         part('choker', 'choker', 'body', 6, 2),
-        part('pendant', 'pendant', 'pendant', 1, 3, hook=[512, 492], swing=0.9),
+        part('pendant', 'pendant', 'pendant', 1, 3, hook=[508, 396], swing=0.9),
         part('face', 'face', 'face', 16, 22),
         *[p for p in (features() if not os.environ.get('SEM_OLHOS') else []) if not set(os.environ.get('SEM', '').split(',')) & {p['name']}],
         part('lockL', 'lockL', 'lock', 3, 14, rim=0.5), part('lockR', 'lockR', 'lock', 3, 14, rim=0.5),
@@ -511,7 +568,7 @@ pack('star', layers, loose, {
         part('foreL', 'foreL', 'forearm', 14, 8, pose=0), part('cuffL', 'cuffL', 'sleeve', 6, 6, pose=0),
         *arm(0), *arm(1), *arm(2),
     ],
-    'head': {'center': [AXIS, 300], 'radius': [140, 175], 'pivot': [AXIS, 452], 'nose': [AXIS, 336], 'neck': [AXIS, 440]},
+    'head': {'center': [AXIS, 250], 'radius': [122, 152], 'pivot': [AXIS, 340], 'nose': [AXIS, 280], 'neck': [AXIS, 342]},
     'hair': {'depth': [70, 200], 'back': [100, 145, 90, 190], 'drape': [230, 640], 'fall': [210, 690], 'lock': [330, 846],
              'shade': [0.72, 0.66, 0.70, 8]},
     'glow': {'curtain': [200, 170, 200], 'cap': [170, 190, 200, 175], 'body': [150, 215, 690, 640],
@@ -519,19 +576,22 @@ pack('star', layers, loose, {
     'eye': {'upper': columns(UPPER), 'lower': columns(LOWER), 'iris': list(IRIS), 'radius': IRIS_R,
             'reach': [9.5, 11, 5], 'squint': 3.4, 'wide': 14},
     'mouth': points(np.stack([jaws, np.interp(jaws, line[:, 0], line[:, 1])], 1)),
-    'jaw': {'gap': 11, 'drop': 7, 'from': [512, 460]},
+    'jaw': {'gap': 11, 'drop': 7, 'from': [508, 352]},
     'strips': {
         'lash': {'line': points(spline(UPPER, EYE_N)[0]), 'up': 9.0, 'down': 1.2},
         'under': {'line': points(spline(LOWER, EYE_N)[0]), 'up': 1.2, 'down': 3.6},
         'brow': {'line': points(spline(BROW, EYE_N)[0]), 'up': 7, 'down': 7},
-        'lipT': {'up': 12, 'down': 1.4}, 'lipB': {'up': 0.6, 'down': 21},
+        'lipT': {'up': 13, 'down': 1.6}, 'lipB': {'up': 0.8, 'down': 24},
     },
     'strands': {},
     'arms': [
-        {'elbow': [230, 800], 'rim': [280, 856], 'wrist': [300, 880], 'pull': [0.92, [60, 200], [690, 850]],
-         'near': [200, 520], 'fingers': [60, 300, 830, 1024]},
-        {'elbow': [700, 860], 'rim': [660, 560], 'enter': [0, 0], 'wrist': [606, 470], 'pull': [0.3, [720, 780], [930, 790], [620, 680]],
-         'hold': [512, 436]},
-        {'elbow': [790, 880], 'rim': [800, 560], 'enter': [0, 0], 'wrist': [812, 480], 'pull': [0.3, [700, 790], [930, 790], [700, 760]]},
+        {'elbow': [200, 740], 'rim': [230, 780], 'wrist': [240, 800], 'pull': [0.92, [60, 200], [690, 850]],
+         'near': [210, 520], 'fingers': [60, 300, 830, 1024]},
+        # Poses 1 e 2: o braço já está pintado na pose, por isso o cotovelo e o punho são os da peça e não se inventa
+        # nada. `hold` é o punho da mão, que acompanha a cabeça quando ela vira.
+        {'elbow': list(ELBOW_R), 'rim': [600, 430], 'enter': [0, 0], 'wrist': [600, 396],
+         'pull': [0.18, [690, 760], [900, 1000]], 'hold': list(fist1)},
+        {'elbow': list(ELBOW_R), 'rim': [812, 430], 'enter': [0, 0], 'wrist': [812, 392],
+         'pull': [0.18, [690, 760], [900, 1000]]},
     ],
 })

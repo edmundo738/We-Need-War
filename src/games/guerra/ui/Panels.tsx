@@ -108,7 +108,45 @@ export function SettingsPanel({ settings, onChange, sound, onTests, onClose }: E
         <legend>Som</legend>
         {slider('music', 'Música', () => {})}
         {slider('effects', 'Efeitos', () => sound.slam(0.8))}
-        {slider('voices', 'Vozes', () => sound.speak(CAST.star, 'Hello darling'))}
+        {slider('voices', 'Vozes', () => {
+          sound.unlock();
+          sound.speak(CAST.zuleika, CAST.zuleika.motto, 'smug', { pan: -0.4 });
+        })}
+        <div className="voice-tests">
+          <button
+            type="button"
+            className="small"
+            style={{ color: CAST.zuleika.color }}
+            onClick={() => {
+              sound.unlock();
+              sound.speak(CAST.zuleika, CAST.zuleika.motto, 'smug', { pan: -0.42 });
+            }}
+          >
+            Zuleika
+          </button>
+          <button
+            type="button"
+            className="small"
+            style={{ color: CAST.nami.color }}
+            onClick={() => {
+              sound.unlock();
+              sound.speak(CAST.nami, CAST.nami.motto, 'focus', { pan: 0 });
+            }}
+          >
+            Nami
+          </button>
+          <button
+            type="button"
+            className="small"
+            style={{ color: CAST.star.color }}
+            onClick={() => {
+              sound.unlock();
+              sound.speak(CAST.star, CAST.star.motto, 'laugh', { pan: 0.42 });
+            }}
+          >
+            Star
+          </button>
+        </div>
       </fieldset>
       <fieldset>
         <legend>Ritmo</legend>

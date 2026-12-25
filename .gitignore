@@ -4,3 +4,7 @@ dist/
 .DS_Store
 docs/arte/gerado/
 __pycache__/
+.env*
+!.env.example
+.tts-cache/
+server.js

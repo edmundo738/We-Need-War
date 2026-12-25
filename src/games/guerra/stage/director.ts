@@ -101,6 +101,8 @@ export class Director {
   /** O LEVA QUEM PUDER já começou para o jogador também. */
   rushOpen = false;
   #beatAt = 0;
+  #lineSeq = 0;
+  #voiceBusyUntil = 0;
 
   constructor(stage: Stage, sound: Sound, session: GuerraSession, seating: Seating) {
     this.stage = stage;
@@ -142,6 +144,7 @@ export class Director {
 
   dispose(): void {
     this.#disposed = true;
+    this.sound.stopVoice();
     for (const undo of this.#cleanup) undo();
     this.#release?.();
     this.stage.clear();
@@ -1294,7 +1297,12 @@ export class Director {
     if (speaker) this.speak(speaker, cue, about[0] ? this.session.name(about[0]) : '');
   }
 
+  #isUrgent(cue: Cue): boolean {
+    return cue === 'poke' || cue === 'toWar' || cue === 'warMine' || cue === 'warYou' || cue === 'warWon' || cue === 'warLost' || cue === 'rush' || cue === 'tied' || cue === 'out' || cue === 'youOut' || cue === 'champion' || cue === 'youChampion' || cue === 'demand' || cue === 'demanded';
+  }
+
   speak(character: CharacterId, cue: Cue, x = ''): number {
+    if (!this.#isUrgent(cue) && (this.sound.speaking || this.stage.time < this.#voiceBusyUntil)) return 0;
     if (x === 'Tu') x = 'ti';
     const options = LINES[character][cue].filter(([text]) => x !== '' || !text.includes('{x}'));
     if (options.length === 0) return 0;
@@ -1305,20 +1313,51 @@ export class Director {
     return this.line(character, text.replaceAll('{x}', x), mood);
   }
 
-  line(character: CharacterId, text: string, mood: Mood): number {
-    const { stage, sound } = this;
+  #panOf(character: CharacterId): number {
+    return clamp(this.stage.puppets[character].root.position.x / 6.2, -0.54, 0.54);
+  }
+
+  #showLine(character: CharacterId, text: string, mood: Mood, duration: number, seq: number): void {
+    if (this.#disposed || seq !== this.#lineSeq) return;
+    const { stage } = this;
     const { short, color } = CAST[character];
-    const spoken = sound.speak(CAST[character], text);
-    const hold = Math.max(1.7, 0.9 + text.length * 0.052);
-    stage.puppets[character].talk(Math.min(spoken, hold - 0.3));
-    this.#express(character, mood, hold + 0.6);
+    const hold = Math.max(duration + 0.45, 1.9);
+    stage.puppets[character].talk(Math.max(0.35, duration));
+    this.#express(character, mood, hold + 0.55);
     this.#bubble(character, short, color, text, hold);
+    this.#voiceBusyUntil = stage.time + duration + 0.25;
     for (const other of Object.keys(stage.puppets) as CharacterId[]) {
-      if (other !== character && Math.random() < 0.6) {
-        this.#gaze.set(other, { point: stage.puppets[character].head(new THREE.Vector3()), until: stage.time + hold * 0.7 });
+      if (other !== character && Math.random() < 0.72) {
+        this.#gaze.set(other, { point: stage.puppets[character].head(new THREE.Vector3()), until: stage.time + hold * 0.78 });
       }
     }
-    return hold;
+  }
+
+  line(character: CharacterId, text: string, mood: Mood, onDone?: () => void): number {
+    const { sound } = this;
+    const seq = ++this.#lineSeq;
+    const estimate = Math.max(2.0, 1.1 + text.length * 0.058);
+    let finished = false;
+    const complete = () => {
+      if (finished) return;
+      finished = true;
+      onDone?.();
+    };
+    sound.speak(CAST[character], text, mood, {
+      pan: this.#panOf(character),
+      onStart: (seconds) => {
+        this.#showLine(character, text, mood, seconds, seq);
+      },
+      onEnd: () => {
+        if (seq === this.#lineSeq) this.stage.puppets[character].talk(0);
+        complete();
+      },
+      onFallback: () => {
+        this.#showLine(character, text, mood, estimate, seq);
+        void this.stage.timeline.wait(estimate).then(complete);
+      },
+    });
+    return estimate;
   }
 
   #bubble(who: PlayerId | CharacterId, name: string, color: string, text: string, hold: number): void {
@@ -1398,11 +1437,18 @@ export class Director {
   }
 
   async #chat(): Promise<void> {
+    if (this.sound.speaking || this.stage.time < this.#voiceBusyUntil) return;
     const beats = BANTER[this.#banter++ % BANTER.length]!;
-    for (const beat of beats) {
+    for (let i = 0; i < beats.length; i++) {
       if (this.#disposed || !this.#snapshot.ready) return;
-      const hold = this.line(beat.who, beat.text, beat.mood);
-      await this.stage.timeline.wait(hold * this.stage.timeline.pace);
+      const beat = beats[i]!;
+      const next = beats[i + 1];
+      if (next) this.sound.prefetchVoice(CAST[next.who], next.text, next.mood);
+      await new Promise<void>((resolve) => {
+        this.line(beat.who, beat.text, beat.mood, resolve);
+      });
+      if (this.#disposed || !this.#snapshot.ready) return;
+      if (next) await this.stage.timeline.wait(0.32 + Math.random() * 0.16);
     }
   }
 }
