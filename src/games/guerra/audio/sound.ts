@@ -85,6 +85,9 @@ export class Sound {
   readonly #voiceCache = new Map<string, AudioBuffer>();
   readonly #voiceInFlight = new Map<string, Promise<AudioBuffer | null>>();
   #activeVoice: AudioBufferSourceNode | null = null;
+  /** Sílabas da voz de recurso, quando não há áudio do servidor. */
+  #talk: OscillatorNode[] = [];
+  #talkTimer: ReturnType<typeof setTimeout> | undefined;
   #voiceAbort: AbortController | null = null;
   #voiceRun = 0;
   #voiceCooldownUntil = 0;
@@ -96,7 +99,7 @@ export class Sound {
   }
 
   get speaking(): boolean {
-    return this.#activeVoice !== null;
+    return this.#activeVoice !== null || this.#talk.length > 0;
   }
 
   /** Os browsers só deixam tocar depois de um gesto. */
@@ -269,7 +272,23 @@ export class Sound {
       this.#activeVoice.disconnect();
       this.#activeVoice = null;
     }
+    this.#stopTalk();
     this.#unduck();
+  }
+
+  /** Corta as sílabas já agendadas: sem isto, uma fala interrompida continuava a tagarelar. */
+  #stopTalk(): void {
+    clearTimeout(this.#talkTimer);
+    this.#talkTimer = undefined;
+    for (const osc of this.#talk) {
+      try {
+        osc.stop();
+      } catch {
+        // Já terminou.
+      }
+      osc.disconnect();
+    }
+    this.#talk = [];
   }
 
   dispose(): void {
@@ -490,10 +509,11 @@ export class Sound {
     const estimate = estimateDuration(line);
     const context = this.#context;
     const clean = line.replace(/\s+/g, ' ').trim();
-    if (!context || this.#levels.voices <= 0 || !clean) {
+    if (!clean) {
       options.onFallback?.();
       return estimate;
     }
+    if (!context || this.#levels.voices <= 0) return this.#say(character, line, options.pan ?? 0, options);
 
     this.stopVoice();
     const run = this.#voiceRun;
@@ -506,10 +526,8 @@ export class Sound {
       return cached.duration;
     }
 
-    if (Date.now() < this.#voiceCooldownUntil) {
-      options.onFallback?.();
-      return estimate;
-    }
+    // Limite do Gemini esgotado: fala-se com a voz de recurso em vez de se ficar calado.
+    if (Date.now() < this.#voiceCooldownUntil) return this.#say(character, line, pan, options);
 
     const controller = new AbortController();
     this.#voiceAbort = controller;
@@ -518,7 +536,7 @@ export class Sound {
       .then((buffer) => {
         if (run !== this.#voiceRun) return;
         if (!buffer || !this.#context || this.#levels.voices <= 0) {
-          options.onFallback?.();
+          this.#say(character, line, pan, options);
           return;
         }
         this.#playVoiceBuffer(buffer, pan, run, options);
@@ -528,6 +546,68 @@ export class Sound {
       });
 
     return estimate;
+  }
+
+  /**
+   * Voz de recurso: uma sílaba por par de letras, no tom de cada personagem, com formantes de vogal.
+   *
+   * É a voz que o jogo sempre teve. Fica por baixo da voz do servidor: sem chave, sem rede ou com o limite do
+   * Gemini esgotado, as personagens continuam a falar em vez de ficarem mudas.
+   */
+  #say(character: Character, line: string, pan: number, options: SpeakOptions): number {
+    const estimate = estimateDuration(line);
+    const context = this.#context;
+    if (!context || this.#levels.voices <= 0) {
+      options.onFallback?.();
+      return estimate;
+    }
+    this.stopVoice();
+    if (context.state === 'suspended') void context.resume();
+    const { pitch, spread, rate } = character.voice;
+    const clean = line.replace(/\s+/g, ' ').trim();
+    const letters = clean.replace(/[^\p{L}]/gu, '').length;
+    const syllables = Math.min(26, Math.max(2, Math.round(letters / 2.4)));
+    const step = Math.min(0.11, Math.max(0.055, 3.1 / (rate * syllables)));
+    const question = clean.endsWith('?');
+    const out = context.createStereoPanner();
+    out.pan.value = Math.max(-0.6, Math.min(0.6, pan));
+    out.connect(this.#voices);
+    const now = context.currentTime + 0.02;
+    for (let i = 0; i < syllables; i++) {
+      const t = i / syllables;
+      const at = now + i * step;
+      const f = pitch + Math.sin(i * 2.4 + clean.length) * spread * 0.5 + (question ? t * spread : -t * spread * 0.4);
+      const osc = context.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, at);
+      osc.frequency.linearRampToValueAtTime(f * (question && i === syllables - 1 ? 1.25 : 0.94), at + step);
+      const vowel = VOWELS[(clean.charCodeAt(i % clean.length) + i) % VOWELS.length]!;
+      const env = context.createGain();
+      env.gain.setValueAtTime(0.0001, at);
+      env.gain.linearRampToValueAtTime(0.5, at + step * 0.22);
+      env.gain.linearRampToValueAtTime(0.0001, at + step * 0.92);
+      for (const formant of vowel) {
+        const filter = context.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = formant * (0.86 + pitch / 1100);
+        filter.Q.value = 7;
+        osc.connect(filter).connect(env);
+      }
+      env.connect(out);
+      osc.start(at);
+      osc.stop(at + step);
+      this.#talk.push(osc);
+    }
+    const seconds = Math.max(estimate * 0.5, syllables * step + 0.08);
+    this.#duck(seconds);
+    options.onStart?.(seconds);
+    this.#talkTimer = setTimeout(() => {
+      this.#stopTalk();
+      out.disconnect();
+      this.#unduck();
+      options.onEnd?.();
+    }, seconds * 1000);
+    return seconds;
   }
 
   #getVoiceCache(key: string): AudioBuffer | undefined {
@@ -719,3 +799,8 @@ const estimateDuration = (line: string): number => {
   const words = line.trim().split(/\s+/).filter(Boolean).length;
   return Math.max(1.3, Math.min(5.5, 0.55 + words * 0.36));
 };
+
+/** Formantes de cinco vogais, do som antigo: dão timbre de fala às sílabas. */
+const VOWELS: readonly (readonly [number, number])[] = [
+  [740, 1180], [530, 1840], [300, 2300], [460, 900], [350, 700],
+];
