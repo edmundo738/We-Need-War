@@ -16,12 +16,30 @@
 - Quem falha leva com a expressão das outras; o público comenta.
 
 ## Câmara
-Mais perto e mais baixa, com o alvo na mesa em vez do fundo: a mesa e as cartas passam a ser o assunto do plano.
-`pairs` 6,9/8,0 fov 46 · `round` 5,9/7,9 fov 45 · `war` 5,3/7,3 fov 43
-(antes: 6,7/8,3 fov 44 · 5,1/8,6 fov 42 · 4,8/8,1 fov 41). As versões verticais acompanham.
+Trajectória: primeiro o plano afastou-se para mostrar a mesa toda; agora **aproximou-se de novo** e ficou
+com a mesa (e as cartas) a ocupar o quadro, sem cortar as caras delas.
 
-Prova: `docs/arte/capturas/camera-antes.jpg`, `camera-depois-pares.jpg`, `camera-depois-ronda.jpg`.
-Verificado: `tsc` 0 erros, build ok, 182 testes a passar.
+Valores em uso (`stage/camera.ts`, 16:9 → `WIDE`):
+
+| plano | olho (x,y,z) | alvo (x,y,z) | fov |
+| --- | --- | --- | --- |
+| `pairs` | 0 / 6,15 / 6,9 | 0 / 1,75 / 0,05 | 48 |
+| `round` | 0 / 5,6 / 6,7 | 0 / 1,8 / 0 | 47 |
+| `war` | 0 / 5,1 / 6,4 | 0 / 1,85 / −0,1 | 45 |
+
+Duas coisas aconteceram ao mesmo tempo: a câmara desceu ~25 % em altura e ~25 % em profundidade, e o alvo
+subiu de 0,5 para ~1,8 — é esse segundo passo que empurra a mesa para baixo no ecrã e corta a faixa de chão
+vazio que sobrava à frente, sem decapitar ninguém. Resultado: as cartas estão ~30 % maiores no ecrã e a grelha
+inteira continua visível.
+
+Versões verticais (`TALL`, telemóvel) acompanham mas com mais contenção — em 9:19 a largura manda, por isso só
+~5 % de aproximação: `pairs` 10,1/5,2 alvo 0,35 fov 56 · `round` 8,2/6,9 alvo 0,45 fov 53 · `war` 7,7/6,4 alvo
+0,5 fov 51. Mais do que isto cortava a coluna da direita.
+
+Prova: `docs/arte/capturas/mesa-perto-pares.jpg` e `mesa-perto-ronda.jpg` (antes:
+`camera-antes.jpg`, `camera-depois-pares.jpg`, `camera-depois-ronda.jpg`, `mesa-clara-*.jpg`).
+Verificado: `tsc` 0 erros, build ok, 182 testes a passar, duas corridas de browser a 1440×900 e uma a 430×932
+sem erros de consola (só o aviso normal do `/api/tts` em 404 no vite simples).
 
 ## Segunda camada de guião (esta volta)
 
