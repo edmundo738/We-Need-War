@@ -104,6 +104,9 @@ export class Tabletop {
     material.emissiveMap?.dispose();
     material.map = map;
     material.emissiveMap = light;
+    // A madeira acende-se com o próprio brilho do tampo: sem isto o meio da mesa era um borrão escuro.
+    material.emissiveIntensity = 1.22;
+    material.color.set(0xb0a0b0);
     material.needsUpdate = true;
     this.#edge.material.color.set(theme.wood[0]);
     this.#mirror.material.map = backdrop;

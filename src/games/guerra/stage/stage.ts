@@ -121,6 +121,7 @@ export class Stage {
   readonly #level: Record<CharacterId, number> = { zuleika: 1, star: 1, nami: 1 };
   #spot = { x: 0, z: 0, goalX: 0, goalZ: 0 };
   #jolt = { y: 0, v: 0, tilt: 0, tiltV: 0 };
+  #fill!: THREE.DirectionalLight;
 
   constructor(host: HTMLElement, loaded: StageArt) {
     this.#host = host;
@@ -157,7 +158,7 @@ export class Stage {
     };
     this.library = new CardLibrary({ back: loaded.back, bust }, this.#renderer.capabilities.getMaxAnisotropy());
 
-    this.#lamp = new THREE.SpotLight(0xffffff, 3.1, 0, 0.72, 0.85, 0);
+    this.#lamp = new THREE.SpotLight(0xffffff, 3.9, 0, 0.74, 0.85, 0);
     this.#lamp.position.set(1.6, 9.5, 2.4);
     this.#lamp.castShadow = true;
     this.#lamp.shadow.mapSize.set(2048, 2048);
@@ -165,13 +166,17 @@ export class Stage {
     this.#lamp.shadow.camera.far = 16;
     this.#lamp.shadow.bias = -0.0006;
     this.#lamp.shadow.radius = 5;
-    this.#ambient = new THREE.HemisphereLight(0xffffff, 0x201028, 0.95);
+    this.#ambient = new THREE.HemisphereLight(0xffffff, 0x2a1633, 1.2);
     this.#left = new THREE.PointLight(0x8538c8, 5, 0, 1);
     this.#left.position.set(-7.5, 3.4, -3);
     this.#right = new THREE.PointLight(0xe52b50, 5, 0, 1);
     this.#right.position.set(7.5, 3.4, -3);
+    // Luz de frente, baixa e sem sombras: é o que tira as cartas da penumbra do lado da câmara.
+    this.#fill = new THREE.DirectionalLight(0xfff3e2, 0.85);
+    this.#fill.position.set(0, 6.5, 9);
+    this.#fill.target.position.set(0, 0, -0.4);
     this.board.add(this.table.root);
-    this.#scene.add(this.room.root, this.board, this.fx.root, this.#lamp, this.#lamp.target, this.#ambient, this.#left, this.#right);
+    this.#scene.add(this.room.root, this.board, this.fx.root, this.#lamp, this.#lamp.target, this.#ambient, this.#left, this.#right, this.#fill, this.#fill.target);
     for (const puppet of Object.values(this.puppets)) this.#scene.add(puppet.root);
 
     this.layout = layoutFor(1.6);

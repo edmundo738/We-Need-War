@@ -13,9 +13,9 @@ export type ShotName = 'menu' | 'pairs' | 'round' | 'war' | 'final';
 const WIDE: Record<ShotName, Shot> = {
   menu: { from: [0, 2.35, 6.7], at: [0, 1.72, -2.2], fov: 38 },
   // Mais perto e mais baixo: o que interessa é a mesa e as cartas, não o tecto.
-  pairs: { from: [0, 6.9, 8.0], at: [0, 0.75, -0.5], fov: 46 },
-  round: { from: [0, 5.9, 7.9], at: [0, 0.7, -0.4], fov: 45 },
-  war: { from: [0, 5.3, 7.3], at: [0, 0.7, -0.35], fov: 43 },
+  pairs: { from: [0, 7.6, 8.4], at: [0, 0.5, 0.25], fov: 47 },
+  round: { from: [0, 6.6, 8.2], at: [0, 0.55, 0.2], fov: 46 },
+  war: { from: [0, 5.6, 7.6], at: [0, 0.55, 0.1], fov: 44 },
   final: { from: [0, 2.7, 6.2], at: [0, 1.9, -2.6], fov: 38 },
 };
 

@@ -65,7 +65,7 @@ function cardGeometry(): THREE.BufferGeometry {
 export class CardLibrary {
   readonly geometry = cardGeometry();
   readonly back: THREE.MeshStandardMaterial;
-  readonly edge = new THREE.MeshStandardMaterial({ color: 0xe9d9bd, roughness: 0.6 });
+  readonly edge = new THREE.MeshStandardMaterial({ color: 0xf3e6cc, emissive: 0xf3e6cc, emissiveIntensity: 0.22, roughness: 0.6 });
   readonly blank: THREE.MeshStandardMaterial;
   readonly halo: THREE.Texture;
   readonly #paintings: CardPaintings;
@@ -75,8 +75,16 @@ export class CardLibrary {
   constructor(paintings: CardPaintings, anisotropy: number) {
     this.#paintings = paintings;
     this.#anisotropy = anisotropy;
-    this.back = new THREE.MeshStandardMaterial({ map: this.#texture(paintBack(paintings)), roughness: 0.42, metalness: 0.15 });
-    this.blank = new THREE.MeshStandardMaterial({ map: this.#texture(paintBlank()), roughness: 0.8 });
+    // As cartas lêem-se pela própria tinta: o `emissiveMap` é a mesma pintura, por isso o desenho aparece igual
+    // debaixo da luz ou na sombra. Sem isto, o metal e a penumbra da sala engoliam o verso.
+    const back = this.#texture(paintBack(paintings));
+    this.back = new THREE.MeshStandardMaterial({
+      map: back, emissiveMap: back, emissive: 0xffffff, emissiveIntensity: 0.46, roughness: 0.64, metalness: 0,
+    });
+    const blank = this.#texture(paintBlank());
+    this.blank = new THREE.MeshStandardMaterial({
+      map: blank, emissiveMap: blank, emissive: 0xffffff, emissiveIntensity: 0.34, roughness: 0.8, metalness: 0,
+    });
     this.halo = haloTexture();
   }
 
@@ -84,10 +92,14 @@ export class CardLibrary {
     let material = this.#fronts.get(card.id);
     if (!material) {
       const special = card.rank === 'A' || card.rank === '7';
+      const face = this.#texture(paintCard(card, this.#paintings));
       material = new THREE.MeshStandardMaterial({
-        map: this.#texture(paintCard(card, this.#paintings)),
-        roughness: special ? 0.3 : 0.55,
-        metalness: special ? 0.25 : 0,
+        map: face,
+        emissiveMap: face,
+        emissive: 0xffffff,
+        emissiveIntensity: special ? 0.62 : 0.46,
+        roughness: special ? 0.34 : 0.58,
+        metalness: 0,
       });
       this.#fronts.set(card.id, material);
     }
