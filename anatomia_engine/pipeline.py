@@ -141,6 +141,13 @@ def build(preset_name: str, height_m: Optional[float] = None,
     ny = int((y_max - y_min) / spacing) + 1
     nx = int((x_max - x_min) / spacing) + 1
     nz = int((z_max - z_min) / spacing) + 1
+    # actual per-axis intervals (linspace endpoints).  These MUST be passed to
+    # marching_cubes: using the nominal `spacing` when the grid was actually
+    # built with a different interval would shift every vertex by a
+    # systematic, index-dependent amount.
+    dy = (y_max - y_min) / (ny - 1)
+    dx = (x_max - x_min) / (nx - 1)
+    dz = (z_max - z_min) / (nz - 1)
 
     ys = np.linspace(y_min, y_max, ny, dtype=np.float32)
     xs = np.linspace(x_min, x_max, nx, dtype=np.float32)
@@ -159,7 +166,7 @@ def build(preset_name: str, height_m: Optional[float] = None,
         field_grid[iy] = f.reshape(nx, nz)
 
     verts_raw, faces, normals, values = marching_cubes(
-        field_grid, level=0.0, spacing=(spacing, spacing, spacing),
+        field_grid, level=0.0, spacing=(dy, dx, dz),
         gradient_direction="ascent", allow_degenerate=False)
 
     # world coordinates: grid axes (y=axis0, x=axis1, z=axis2)

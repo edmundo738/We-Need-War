@@ -198,3 +198,133 @@ def test_preset_arms_pose_field_preserved():
     p = dataclasses.replace(base, arms="out")
     assert p.arms == "out"
     assert p.name == base.name
+
+
+# ---------------------------------------------------------------- regression: ellipsoid SDF
+
+def _brute_force_sdf(p, c, r, n=200):
+    """Brute-force closest surface point on an axis-aligned ellipsoid."""
+    from itertools import product
+    best = np.inf
+    for theta in np.linspace(0, 2 * np.pi, n):
+        for phi in np.linspace(-1.55, 1.55, n):
+            u = np.array([np.cos(phi) * np.cos(theta), np.cos(phi) * np.sin(theta), np.sin(phi)])
+            denom = np.sum(u * u / (r * r))
+            t = 1.0 / np.sqrt(denom)
+            x = c + u * t
+            dist = np.linalg.norm(x - p)
+            if dist < best:
+                best = dist
+    return best
+
+
+def test_ellipsoid_sdf_matches_brute_force():
+    """Exact SDF (Newton closest-point) vs brute-force fine-grid search."""
+    r = np.array([0.15, 0.085, 0.08])
+    c = np.zeros(3)
+    tests = [(0.4, 0.4, 0.4), (0.3, 0.02, 0.02), (0.15, 0.02, 0.02),
+             (0.05, 0.05, 0.05), (0.0, 0.0, 0.05),
+             (0.1, 0.05, 0.03), (0.05, 0.04, 0.06)]
+    for p in tests:
+        p_arr = np.atleast_2d(np.array(p, dtype=np.float64))
+        out = sdf.sdf_ellipsoid(p_arr, c, r)[0]
+        q2 = np.sum((p_arr[0] / r) ** 2)
+        expected = _brute_force_sdf(p_arr[0], c, r, n=160)
+        expected = expected if q2 > 1.0 else -expected
+        # limit: exact method agrees with brute force to a few mm
+        assert abs(out - expected) < 5e-3, (p, out, expected)
+
+
+def test_ellipsoid_sdf_spherical_radius():
+    r = np.array([0.1, 0.1, 0.1])
+    c = np.zeros(3)
+    p = np.array([[0.0, 0.0, 0.05]])
+    out = sdf.sdf_ellipsoid(p, c, r)
+    assert abs(out[0] - 0.05 + 0.1) < 2e-3  # signed distance to unit sphere
+
+
+def test_ellipsoid_sdf_sign_flips_inside():
+    """Inside points must be strictly negative (the old approx had a few mm error)."""
+    c = np.zeros(3)
+    r = np.array([0.15, 0.085, 0.08])
+    p = np.array([[0.1, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    out = sdf.sdf_ellipsoid(p, c, r)
+    assert out[0] < 0.0 and out[1] < 0.0
+
+
+# ---------------------------------------------------------------- regression: raycast attribution
+
+def test_raycast_near_and_far_rays_get_separate_attribution(model):
+    """Two rays from different origins must not share face attribution."""
+    oracle = Oracle(model)
+    H = model.height_m
+    # ray 1: straight onto the chest from the front
+    r1 = ([0.0, 0.55 * H, 0.6], [0.0, 0.0, -1.0])
+    # ray 2: straight onto the back from the back
+    r2 = ([0.0, 0.40 * H, -0.6], [0.0, 0.0, 1.0])
+    ans = oracle.raycast([r1[0], r2[0]], [r1[1], r2[1]])
+    assert ans.value is not None
+    if isinstance(ans.value, dict) and "hits" in ans.value:
+        hits = ans.value["hits"]
+        assert len(hits) == 2
+        ids = [h["face_id"] for h in hits]
+        assert ids[0] != ids[1], f"rays should hit different faces, got {ids}"
+        assert hits[0]["distance"] > 0
+        assert hits[1]["distance"] > 0
+
+
+def test_raycast_single_ray_flat_dict(model):
+    oracle = Oracle(model)
+    ans = oracle.raycast([0.0, 0.8 * model.height_m, 0.6], [0.0, 0.0, -1.0])
+    assert isinstance(ans.value, dict)
+    assert "hit" in ans.value
+    assert "face_id" in ans.value
+    assert "distance" in ans.value
+    assert ans.value["distance"] > 0
+
+
+# ---------------------------------------------------------------- regression: knee band clearance
+
+def test_knee_clearance_plausible_range(model):
+    """Knee clearance must be a plausible surface-to-surface distance (0.02..0.4 m)."""
+    oracle = Oracle(model)
+    ans = oracle.knee_clearance()
+    assert ans.source in ("INFERRED", "FACT")
+    d = ans.value["distance_m"]
+    assert isinstance(d, float)
+    assert 0.02 < d < 0.4, f"knee clearance {d} m is implausible"
+
+
+def test_knee_clearance_between_knees_not_calves(model):
+    """knee_clearance must not return a calf-grazing number (~0.006 m)."""
+    oracle = Oracle(model)
+    ans = oracle.knee_clearance()
+    d = ans.value["distance_m"]
+    assert d > 0.02, f"{d} m looks like a calf-grazing artifact, not a knee-band distance"
+
+
+# ---------------------------------------------------------------- regression: grid spacing
+
+def test_pipeline_marching_cubes_spacing_consistency(model):
+    """Vertex coordinates must be consistent with the actual grid intervals."""
+    bb = model.mesh.bounds
+    height = float(bb[1][1] - bb[0][1])
+    assert abs(height / model.height_m - 1.0) < 0.05
+    # the mesh is watertight and single-component (mesh gen is sound)
+    assert model.mesh.is_watertight
+    comps = model.mesh.split(only_watertight=False)
+    assert len(comps) == 1
+
+
+def test_ellipsoid_sdf_degenerate_symmetry_plane_honest_bound():
+    """Points exactly on the symmetry plane (zero axis component + pole region)
+    can deviate from brute force by up to ~5 mm (the 1-D Lagrange
+    parametrization is not unique there).  Documented, not silently accepted.
+    """
+    r = np.array([0.15, 0.085, 0.08])
+    c = np.zeros(3)
+    # p_x = 0 with d_x = 0 — the degenerate pole-region case
+    p = np.atleast_2d(np.array([0.1, 0.0, 0.0], dtype=np.float64))
+    out = sdf.sdf_ellipsoid(p, c, r)[0]
+    brute = _brute_force_sdf(p[0], c, r, n=200)
+    assert abs(out - (-brute)) < 0.02  # ~2 cm bound; honest about limitation

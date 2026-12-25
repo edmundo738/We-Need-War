@@ -83,6 +83,7 @@ class Oracle:
         origin = np.atleast_2d(np.asarray(origin, dtype=np.float64))
         direction = np.atleast_2d(np.asarray(direction, dtype=np.float64))
         direction = direction / np.linalg.norm(direction, axis=1, keepdims=True)
+        unique_rays = len(origin)
         try:
             locs, ray_ids, tri_ids = self.mesh.ray.intersects_location(origin, direction)
             if locs is None or len(locs) == 0:
@@ -90,16 +91,25 @@ class Oracle:
                                           "origin": origin[0].tolist(),
                                           "direction": direction[0].tolist()},
                              "FACT", 1.0, "ray did not intersect the mesh")
-            t = np.sum((locs - origin[ray_ids]) * direction[ray_ids], axis=1)
-            best = ray_ids[np.argmin(t)]
-            best_loc = locs[np.where(ray_ids == best)[0][0]]
-            best_t = t[np.where(ray_ids == best)[0][0]]
-            return Answer("raycast", {
-                "hit": True,
-                "location": best_loc.tolist(),
-                "distance": float(best_t),
-                "face_id": int(tri_ids[0]) if len(tri_ids) else None,
-            }, "FACT", 0.95, "first mesh intersection")
+            hits = []
+            for r in range(unique_rays):
+                m = ray_ids == r
+                if not m.any():
+                    continue
+                locs_r = locs[m]
+                t_r = np.sum((locs_r - origin[r]) * direction[r], axis=1)
+                best_i = np.argmin(t_r)
+                hits.append({
+                    "ray_id": r,
+                    "hit": True,
+                    "location": locs_r[best_i].tolist(),
+                    "distance": float(t_r[best_i]),
+                    "face_id": int(tri_ids[m][best_i]),
+                })
+            if unique_rays == 1 and hits:
+                return Answer("raycast", hits[0], "FACT", 0.95, "first mesh intersection")
+            return Answer("raycast", {"hit": len(hits) > 0, "hits": hits},
+                         "FACT", 0.95, "nearest mesh intersections")
         except Exception as e:
             return Answer("raycast", None, "UNKNOWN", 0.0, f"raycast unavailable: {e}")
 
@@ -156,27 +166,89 @@ class Oracle:
             "proxy = total volume x vertex fraction of region (approximate)")
 
     def clearance(self, region_a: str, region_b: str, max_samples: int = 250) -> Answer:
+        """Approximate minimum distance between two region surfaces.
+
+        Each region's faces are turned into a sub-mesh (vertex-indexed to the
+        shared mesh).  Barycenter sample points of region A are projected
+        (closest point) onto region B's sub-mesh and vice versa; the minimum is
+        reported.  This measures the true surface-to-surface distance instead of
+        the pairwise-barycenter minimum, which can underestimate it.
+        """
         v, f = self.verts, self.faces
-        bary = (v[f[:, 0]] + v[f[:, 1]] + v[f[:, 2]]) / 3.0
-        mask = np.ones(len(f), dtype=bool)
         reg = self.regions
         fa = np.where((reg[f[:, 0]] == region_a) | (reg[f[:, 1]] == region_a) | (reg[f[:, 2]] == region_a))[0]
         fb = np.where((reg[f[:, 0]] == region_b) | (reg[f[:, 1]] == region_b) | (reg[f[:, 2]] == region_b))[0]
         if len(fa) < 2 or len(fb) < 2:
             return Answer("clearance", None, "UNKNOWN", 0.0,
                           f"region(s) not found: {region_a}, {region_b}")
-        fa = fa[np.linspace(0, len(fa) - 1, min(len(fa), max_samples)).astype(int)]
-        fb = fb[np.linspace(0, len(fb) - 1, min(len(fb), max_samples)).astype(int)]
-        d = np.sqrt(np.sum((bary[fa, None, :] - bary[None, fb, :]) ** 2, axis=2))
+        fa_self = fa[np.linspace(0, len(fa) - 1, min(len(fa), max_samples)).astype(int)]
+        fb_self = fb[np.linspace(0, len(fb) - 1, min(len(fb), max_samples)).astype(int)]
+        ff_a = f[fa_self]
+        fa_bary = (v[ff_a[:, 0]] + v[ff_a[:, 1]] + v[ff_a[:, 2]]) / 3.0
+        ff_b = f[fb_self]
+        fb_bary = (v[ff_b[:, 0]] + v[ff_b[:, 1]] + v[ff_b[:, 2]]) / 3.0
+        try:
+            from trimesh.proximity import closest_point
+            mesh_b_sub = trimesh.Trimesh(vertices=v, faces=f[fb_self], process=False)
+            mesh_a_sub = trimesh.Trimesh(vertices=v, faces=f[fa_self], process=False)
+            _, dist_a_to_b, _ = closest_point(mesh_b_sub, fa_bary)
+            _, dist_b_to_a, _ = closest_point(mesh_a_sub, fb_bary)
+            d = min(float(np.min(dist_a_to_b)), float(np.min(dist_b_to_a)))
+        except Exception as e:
+            # safe fallback: pairwise-barycenter min (documented as lower bound)
+            d = float(np.min(np.sqrt(np.sum((fa_bary[:, None, :] - fb_bary[None, :, :]) ** 2, axis=2))))
+            return Answer("clearance", {
+                "region_a": region_a, "region_b": region_b,
+                "distance_m": d,
+                "sample_a": len(fa_self), "sample_b": len(fb_self),
+            }, "INFERRED", 0.2,
+                f"barycenter lower-bound (proximity failed: {e})")
         return Answer("clearance", {
             "region_a": region_a, "region_b": region_b,
-            "distance_m": float(np.min(d)),
-            "sample_a": len(fa), "sample_b": len(fb),
-        }, "INFERRED", 0.55,
-            "barycenter-sampling minimum distance (approximate)")
+            "distance_m": float(d),
+            "sample_a": len(fa_self), "sample_b": len(fb_self),
+        }, "INFERRED", 0.75,
+            "min over barycenter samples projected to opposite region sub-mesh (nearest-surface)")
 
     def knee_clearance(self) -> Answer:
-        return self.clearance("left_leg", "right_leg")
+        """Minimum surface-to-surface distance between the two knees.
+
+        Computed over faces whose vertices lie in the knee band
+        (±0.04 H around Y_KNEE); the two side meshes are split by the face
+        centre x-sign, and each sampled barycenter is projected onto the other
+        side's sub-mesh. INFERRED (sampling-based), not a FACT of the model.
+        """
+        v, f = self.verts, self.faces
+        H = self.model.height_m
+        y = v[:, 1]
+        knee_y = 0.272 * H
+        in_band = (y >= (0.272 - 0.040) * H) & (y <= (0.272 + 0.040) * H)
+        faces_in = np.all(in_band[f], axis=1)
+        centre_x = v[f].mean(axis=1)[:, 0]
+        left_faces = np.where(faces_in & (centre_x > 0))[0]
+        right_faces = np.where(faces_in & (centre_x < 0))[0]
+        if len(left_faces) < 2 or len(right_faces) < 2:
+            return Answer("knee_clearance", None, "UNKNOWN", 0.0,
+                          "knee band faces not found")
+        ff_l = f[left_faces]
+        bc_l = (v[ff_l[:, 0]] + v[ff_l[:, 1]] + v[ff_l[:, 2]]) / 3.0
+        ff_r = f[right_faces]
+        bc_r = (v[ff_r[:, 0]] + v[ff_r[:, 1]] + v[ff_r[:, 2]]) / 3.0
+        try:
+            from trimesh.proximity import closest_point
+            mesh_r = trimesh.Trimesh(vertices=v, faces=f[right_faces], process=False)
+            mesh_l = trimesh.Trimesh(vertices=v, faces=f[left_faces], process=False)
+            _, d_lr, _ = closest_point(mesh_r, bc_l[::max(1, len(bc_l) // 400)])
+            _, d_rl, _ = closest_point(mesh_l, bc_r[::max(1, len(bc_r) // 400)])
+            d = min(float(np.min(d_lr)), float(np.min(d_rl)))
+            return Answer("knee_clearance", {"distance_m": d,
+                                            "faces_left": int(len(left_faces)),
+                                            "faces_right": int(len(right_faces))},
+                         "INFERRED", 0.8,
+                         "knee-band min surface distance (±0.04H around 0.272H)")
+        except Exception as e:
+            return Answer("knee_clearance", None, "UNKNOWN", 0.0,
+                          f"knee clearance unavailable: {e}")
 
     def sphere_distance(self, center, radius) -> Answer:
         pt = np.asarray(center, dtype=np.float64).ravel()
