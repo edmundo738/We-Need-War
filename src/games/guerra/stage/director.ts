@@ -542,15 +542,30 @@ export class Director {
       token.fly({ x: mid.x + (i ? 0.42 : -0.42), y: 1.25, z: mid.z, yaw: i ? -0.08 : 0.08, tiltX: 0.62, scale: 1.35 }, { time: 0.34, ease: ease.out }),
     ));
     sound.pair();
-    stage.camera.punch(0.05);
+    stage.camera.punch(0.07);
+    stage.impact(mid.x, mid.z, 0.22, color);
     stage.fx.burst({ kind: 'glow', count: 26, at: [mid.x, 1.3, mid.z], colors: [color, '#fff2c4'], speed: 3.4, up: 1.6, life: 0.7, size: 0.2 });
     stage.fx.burst({ kind: cards[0].suit === 'hearts' ? 'heart' : cards[0].suit === 'spades' ? 'petal' : 'star', count: 12, at: [mid.x, 1.3, mid.z], colors: [color, GOLD], speed: 2.6, up: 3.2, life: 1.2, size: 0.2, bounce: true });
     this.#mood(id, 'proud', 2.4);
     this.#act(id, 'hop');
-    if (id === this.session.human) this.#audienceSays('yourPair', this.#streak > 1 ? 0.7 : 0.4);
-    else if (this.#streak >= 2) this.say(id, 'myStreak', { chance: 0.7 });
-    else if (Math.random() < 0.45) this.say(id, 'myPair');
-    else this.#audienceSays('otherPair', 0.35, id);
+    if (this.#streak >= 2) {
+      void stage.fx.text(`x${this.#streak}`, {
+        at: [mid.x, 1.9, mid.z], color: this.#streak >= 4 ? GOLD : color, size: this.#streak >= 4 ? 1.15 : 0.85, hold: 0.9,
+      });
+      sound.special();
+    }
+    if (id === this.session.human) {
+      this.#audienceSays('yourPair', this.#streak > 1 ? 0.7 : 0.4);
+      this.#reply('otherPair', 0.3, id);
+    } else if (this.#streak >= 2) {
+      this.say(id, 'myStreak', { chance: 0.7 });
+      this.#reply(this.#streak >= 3 ? 'yourPair' : 'otherPair', 0.45, id);
+    } else if (Math.random() < 0.45) {
+      this.say(id, 'myPair');
+      this.#reply('otherPair', 0.35, id);
+    } else {
+      this.#audienceSays('otherPair', 0.35, id);
+    }
     await stage.timeline.wait(0.42);
   }
 
@@ -569,11 +584,20 @@ export class Director {
       token.tremble = 1;
     }
     sound.miss();
+    const at = this.pileSpot(id);
+    stage.impact(at.x, at.z, 0.3, CRIMSON);
+    stage.camera.shake(0.12);
     this.#mood(id, 'pout', 2.2);
     this.#act(id, 'shake');
-    if (id === this.session.human) this.#audienceSays('yourMiss', 0.75);
-    else if (Math.random() < 0.5) this.say(id, 'myMiss');
-    else this.#audienceSays('otherMiss', 0.6, id);
+    if (id === this.session.human) {
+      this.#audienceSays('yourMiss', 0.75);
+      this.#reply('otherMiss', 0.35, id);
+    } else if (Math.random() < 0.5) {
+      this.say(id, 'myMiss');
+      this.#reply('otherMiss', 0.4, id);
+    } else {
+      this.#audienceSays('otherMiss', 0.6, id);
+    }
     if (id === this.session.human) for (const other of this.#castPlaying()) this.#express(other, Math.random() < 0.5 ? 'laugh' : 'smug', 1.8);
     await stage.timeline.wait(view.cardsOnTable <= 8 ? 0.5 : 0.75);
     for (const token of tokens) this.#lower(token);
@@ -1297,6 +1321,19 @@ export class Director {
     if (speaker) this.speak(speaker, cue, about[0] ? this.session.name(about[0]) : '');
   }
 
+  /** Outra responde à fala que acabou de sair: é isto que faz a mesa parecer uma conversa e não um rádio. */
+  #reply(cue: Cue, chance: number, ...about: PlayerId[]): void {
+    if (Math.random() > chance) return;
+    const excluded = new Set(about.map((id) => this.character(id)));
+    const pool = this.#castPlaying().filter((id) => !excluded.has(id));
+    const speaker = pool[Math.floor(Math.random() * pool.length)];
+    if (!speaker) return;
+    const name = about[0] ? this.session.name(about[0]) : '';
+    void this.stage.timeline.wait(0.34 + Math.random() * 0.24).then(() => {
+      if (!this.#disposed) this.speak(speaker, cue, name);
+    });
+  }
+
   #isUrgent(cue: Cue): boolean {
     return cue === 'poke' || cue === 'toWar' || cue === 'warMine' || cue === 'warYou' || cue === 'warWon' || cue === 'warLost' || cue === 'rush' || cue === 'tied' || cue === 'out' || cue === 'youOut' || cue === 'champion' || cue === 'youChampion' || cue === 'demand' || cue === 'demanded';
   }
@@ -1407,15 +1444,32 @@ export class Director {
       lookFrom(stage, id, point);
     }
 
-    // Quando a mesa espera por ti, elas não ficam caladas.
+    // A mesa nunca fica calada: quando espera por ti, elas picam-te; quando o jogo corre sozinho, conversam.
     if (this.#snapshot.ready && !this.#snapshot.over) {
       this.#quiet += dt;
       if (this.#quiet > this.#beatAt) {
         this.#quiet = 0;
-        this.#beatAt = 11 + Math.random() * 7;
-        if (this.#waitingForHuman()) this.#fidget();
+        const waiting = this.#waitingForHuman();
+        this.#beatAt = waiting ? 6.5 + Math.random() * 4.5 : 12 + Math.random() * 8;
+        if (waiting) this.#fidget();
+        else if (Math.random() < 0.55) void this.#chat();
+        else this.#smallTalk();
       }
     }
+  }
+
+  /** Um comentário solto sobre o estado da mesa, quando ninguém está à espera de nada. */
+  #smallTalk(): void {
+    const playing = this.#castPlaying();
+    const id = playing[Math.floor(Math.random() * playing.length)];
+    if (!id) return;
+    const { view } = this.#snapshot.shown;
+    const player = view.players.find((other) => other.id === id);
+    if (!player) return;
+    if (view.war) this.speak(id, 'warWatch');
+    else if (player.arsenalSize <= 4) this.speak(id, 'low');
+    else if (player.arsenalSize >= 20) this.speak(id, 'myStreak');
+    else this.speak(id, 'waitYou');
   }
 
   #waitingForHuman(): boolean {

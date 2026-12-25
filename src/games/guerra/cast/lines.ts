@@ -184,7 +184,7 @@ export interface Beat {
   readonly mood: Mood;
 }
 
-/** Conversas entre elas, para quando a mesa espera por ti. */
+/** Conversas entre elas, para os intervalos: a mesa fica viva mesmo quando ninguém está a jogar. */
 export const BANTER: readonly (readonly Beat[])[] = [
   [
     { who: 'star', text: 'Zuzu, empresta-me esses brincos?', mood: 'flirt' },
@@ -220,6 +220,42 @@ export const BANTER: readonly (readonly Beat[])[] = [
   [
     { who: 'zuleika', text: 'Na minha banda, quem demora assim perde a vez.', mood: 'bored' },
     { who: 'nami', text: 'Aqui há regras. Infelizmente.', mood: 'bored' },
+  ],
+  [
+    { who: 'star', text: 'Nami, faz cara de quem vai perder.', mood: 'laugh' },
+    { who: 'nami', text: 'Já estou a fazer. Estás a olhar.', mood: 'smug' },
+    { who: 'star', text: 'Ugh. Touchingé.', mood: 'pout' },
+  ],
+  [
+    { who: 'zuleika', text: 'Star, os teus dedos estão a tremer.', mood: 'smug' },
+    { who: 'star', text: 'É emoção! É tipo cardio!', mood: 'panic' },
+    { who: 'nami', text: 'É medo. Chama-se medo.', mood: 'bored' },
+  ],
+  [
+    { who: 'nami', text: 'Se eu levar esta ronda, tu lavas os copos.', mood: 'thinking' },
+    { who: 'zuleika', text: 'Eu não lavo nada. Eu mando lavar.', mood: 'proud' },
+  ],
+  [
+    { who: 'star', text: 'Já vi que a estratégia de vocês é esperar que eu me distraia.', mood: 'thinking' },
+    { who: 'nami', text: 'Está a funcionar.', mood: 'smug' },
+    { who: 'star', text: 'O QUÊ?!', mood: 'shocked' },
+  ],
+  [
+    { who: 'zuleika', text: 'Toca a andar. A mesa não é um sofá.', mood: 'bored' },
+    { who: 'star', text: 'Para ti é uma passerele, admit it.', mood: 'flirt' },
+  ],
+  [
+    { who: 'nami', text: 'Oito cartas na minha pilha. Contem as vossas.', mood: 'focus' },
+    { who: 'zuleika', text: 'Prefiro contar as tuas quando forem minhas.', mood: 'smug' },
+  ],
+  [
+    { who: 'star', text: 'Se isto acabar em guerra, eu grito. Aviso já.', mood: 'panic' },
+    { who: 'zuleika', text: 'Grita. Eu ouço bem.', mood: 'laugh' },
+    { who: 'nami', text: 'Todos ouvimos.', mood: 'bored' },
+  ],
+  [
+    { who: 'zuleika', text: 'Quem é que baralhou isto? Está a favor delas.', mood: 'thinking' },
+    { who: 'star', text: 'A sorte é minha amiga. Tu não.', mood: 'laugh' },
   ],
   [
     { who: 'star', text: 'Selfie da derrota de alguém, em três, dois...', mood: 'flirt' },

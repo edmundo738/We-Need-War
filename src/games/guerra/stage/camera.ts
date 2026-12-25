@@ -12,17 +12,18 @@ export type ShotName = 'menu' | 'pairs' | 'round' | 'war' | 'final';
 
 const WIDE: Record<ShotName, Shot> = {
   menu: { from: [0, 2.35, 6.7], at: [0, 1.72, -2.2], fov: 38 },
-  pairs: { from: [0, 6.7, 8.3], at: [0, 0.55, -0.6], fov: 44 },
-  round: { from: [0, 5.1, 8.6], at: [0, 0.75, -0.9], fov: 42 },
-  war: { from: [0, 4.8, 8.1], at: [0, 0.75, -0.9], fov: 41 },
+  // Mais perto e mais baixo: o que interessa é a mesa e as cartas, não o tecto.
+  pairs: { from: [0, 6.9, 8.0], at: [0, 0.75, -0.5], fov: 46 },
+  round: { from: [0, 5.9, 7.9], at: [0, 0.7, -0.4], fov: 45 },
+  war: { from: [0, 5.3, 7.3], at: [0, 0.7, -0.35], fov: 43 },
   final: { from: [0, 2.7, 6.2], at: [0, 1.9, -2.6], fov: 38 },
 };
 
 const TALL: Record<ShotName, Shot> = {
   menu: { from: [0, 3, 5.4], at: [0, 0.65, -4.4], fov: 52 },
-  pairs: { from: [0, 11.4, 5.6], at: [0, 0, -0.35], fov: 56 },
-  round: { from: [0, 9.2, 7.8], at: [0, 0.2, -0.4], fov: 53 },
-  war: { from: [0, 8.8, 7.5], at: [0, 0.2, -0.3], fov: 51 },
+  pairs: { from: [0, 10.6, 5.4], at: [0, 0.05, -0.3], fov: 56 },
+  round: { from: [0, 8.6, 7.2], at: [0, 0.15, -0.25], fov: 53 },
+  war: { from: [0, 8.0, 6.7], at: [0, 0.2, -0.15], fov: 51 },
   final: { from: [0, 3.6, 5.2], at: [0, 1, -4.4], fov: 52 },
 };
 
