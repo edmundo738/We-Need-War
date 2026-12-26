@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(desire_war_core CXX)
+set(CMAKE_CXX_STANDARD 17)
+add_library(desire_war_core INTERFACE)
+target_include_directories(desire_war_core INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
+# Para WASM: emcc -std=c++17 -I. -c desire_war_core.hpp (header-only, sem build extra)
